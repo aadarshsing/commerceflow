@@ -17,20 +17,17 @@ import com.order.repository.OrderRepository;
 import com.order.service.IOrderService;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
-import org.aspectj.weaver.ast.Or;
 import org.commerceflow.dto.cart.CartItemResponseDto;
 import org.commerceflow.dto.cart.CartResponseDto;
 import org.commerceflow.dto.catalog.ProductResponseDto;
 import org.commerceflow.dto.customer.AddressResponseDto;
 import org.commerceflow.dto.inventory.UpdateInventoryDto;
 import org.commerceflow.dto.notification.CreateNotificationDto;
-import org.commerceflow.dto.payment.CreatePaymentDto;
 import org.commerceflow.dto.payment.PaymentResponseDto;
 import org.commerceflow.dto.shipment.CreateShipmentDto;
 import org.commerceflow.enums.cart.CartStatus;
 import org.commerceflow.enums.inventory.InventoryOperation;
 import org.commerceflow.enums.notification.NotificationType;
-import org.commerceflow.enums.payment.PaymentMethod;
 import org.commerceflow.enums.payment.PaymentStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,7 +41,6 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 
@@ -252,14 +248,13 @@ public class OrderServiceImpl implements IOrderService {
                         "RESERVE_ORDER_" + order.getId() + "_PRODUCT_" + product.id();
                 inventoryFeignClient.updateStock(
                         product.id(),
-                        inventoryReserveKey,
+                        inventoryReserveKey,correlationId,
                         true,
                         new UpdateInventoryDto(
                                 cartItem.getQuantity(),
                                 InventoryOperation.RESERVE,
                                 order.getId()
-                        )
-                );
+                        ));
                 //will be used while compensating
                 reservedItems.add(cartItem);
 
@@ -281,14 +276,13 @@ public class OrderServiceImpl implements IOrderService {
                 String releaseKey = "RELEASE_ORDER_" + order.getId() + "_PRODUCT_" + productResponseDto.id();
                 inventoryFeignClient.updateStock(
                         productResponseDto.id(),
-                        releaseKey,
+                        releaseKey,correlationId,
                         Boolean.TRUE,
                         new UpdateInventoryDto(
                                 cartItem.getQuantity(),
                                 InventoryOperation.RELEASE,
                                 order.getId()
-                        )
-                );
+                        ));
 
 
 
@@ -346,9 +340,8 @@ public class OrderServiceImpl implements IOrderService {
                     "RESERVE_ORDER_" + order.getId() + "_PRODUCT_" + product.id();
             inventoryFeignClient.updateStock(
                     product.id(),
-                    inventoryReserveKey,
-                    Boolean.TRUE,
-                    new UpdateInventoryDto(
+                    inventoryReserveKey,c,
+                    Boolean.TRUE, new UpdateInventoryDto(
                             buyNowRequest.quantity(),
                             InventoryOperation.RESERVE,
                             order.getId()
@@ -478,9 +471,8 @@ public class OrderServiceImpl implements IOrderService {
                         "RELEASE_ORDER_" + order.getId() + "_PRODUCT_" + orderItem.getProductId();
                 inventoryFeignClient.updateStock(
                         orderItem.getProductId(),
-                        inventoryReserveKey,
-                        Boolean.TRUE,
-                        new UpdateInventoryDto(
+                        inventoryReserveKey, ,
+                        Boolean.TRUE, new UpdateInventoryDto(
                                 orderItem.getQuantity(),
                                 InventoryOperation.RELEASE,
                                 order.getId()
@@ -613,9 +605,8 @@ public class OrderServiceImpl implements IOrderService {
                         "RELEASE_ORDER_" + order.getId() + "_PRODUCT_" + orderItem.getProductId();
                 inventoryFeignClient.updateStock(
                         orderItem.getProductId(),
-                        inventoryReserveKey,
-                        Boolean.TRUE,
-                        new UpdateInventoryDto(
+                        inventoryReserveKey, ,
+                        Boolean.TRUE, new UpdateInventoryDto(
                                 orderItem.getQuantity(),
                                 InventoryOperation.RELEASE,
                                 order.getId()

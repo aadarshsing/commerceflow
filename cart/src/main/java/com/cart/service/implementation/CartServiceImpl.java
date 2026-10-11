@@ -22,7 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,55 +39,140 @@ public class CartServiceImpl implements IcartService {
     private final CatalogFeignClient catalogFeignClient;
 
     @Override
-    public void createCart(CreateCartDto createCartDto, String idempotencyKey) {
+    public void createCart(
+            CreateCartDto createCartDto,
+            String idempotencyKey,
+            String correlationId) {
+
+        logger.info(
+                "Inside Cart Service: Creating cart, customerId={}, idempotencyKey={}, correlationId={}",
+                createCartDto.customerId(),
+                idempotencyKey,
+                correlationId
+        );
 
         Optional<Cart> cart = cartRepository.findByCustomerId(createCartDto.customerId());
-        logger.info("cart is called. idempotencyKey={}",idempotencyKey);
-        if(cart.isPresent() && cart.get().getCartStatus().equals(CartStatus.ACTIVE)){
-            throw new DuplicateResourceException("Cart is already Created and Active for given customerId "+createCartDto.customerId());
+
+        if (cart.isPresent() && cart.get().getCartStatus().equals(CartStatus.ACTIVE)) {
+            logger.warn(
+                    "Inside Cart Service: Active cart already exists for customer, customerId={}, cartId={}, correlationId={}",
+                    createCartDto.customerId(),
+                    cart.get().getId(),
+                    correlationId
+            );
+
+            throw new DuplicateResourceException(
+                    "Cart is already Created and Active for given customerId "
+                            + createCartDto.customerId()
+            );
         }
-//        Boolean isPresent  = customerFeignClient.checkCustomerExist(createCartDto.customerId()).getBody();
-//        if(isPresent.equals(Boolean.FALSE)){
-//            throw new ResourceNotFoundException("Customer","customerId",createCartDto.customerId().toString());
-//        }
-        Cart cartToSave = CartMapper.cartDtoTOCart(createCartDto,new Cart());
+
+        Cart cartToSave = CartMapper.cartDtoTOCart(createCartDto, new Cart());
         cartToSave.setIdempotencyKey(idempotencyKey);
         cartRepository.save(cartToSave);
+
+        logger.info(
+                "Inside Cart Service: Cart created successfully, cartId={}, customerId={}, correlationId={}",
+                cartToSave.getId(),
+                createCartDto.customerId(),
+                correlationId
+        );
     }
 
     @Override
-    public CartResponseDto getCart(Long customerId) {
-        Cart cart = cartRepository.findByCustomerId(customerId).orElseThrow(
-                ()-> new ResourceNotFoundException("Cart","customerId",customerId.toString())
-        );
-        logger.debug(
-                "Inside Cart Service: Cart fetched successfully using customerId={}, cartId={}",
+    public CartResponseDto getCart(Long customerId, String correlationId) {
+
+        logger.info(
+                "Inside Cart Service: Fetching cart by customerId={}, correlationId={}",
                 customerId,
-                cart.getId()
+                correlationId
         );
+
+        Cart cart = cartRepository.findByCustomerId(customerId).orElseThrow(() -> {
+            logger.warn(
+                    "Inside Cart Service: Cart not found for customer, customerId={}, correlationId={}",
+                    customerId,
+                    correlationId
+            );
+
+            return new ResourceNotFoundException(
+                    "Cart", "customerId", customerId.toString()
+            );
+        });
+
         CartResponseDto cartResponseDto = CartMapper.CartToDtoMapper(cart);
         List<CartItemResponseDto> cartItemList = new ArrayList<>();
-        for(CartItem cartItem : cart.getItems()){
-            ProductResponseDto product = catalogFeignClient.getProductById(cartItem.getProductId()).getBody();
-            if(product == null){
-                throw new ResourceNotFoundException("Product","productId",cartItem.getProductId().toString());
+
+        for (CartItem cartItem : cart.getItems()) {
+            ProductResponseDto product =
+                    catalogFeignClient.getProductById(cartItem.getProductId(),correlationId).getBody();
+
+            if (product == null) {
+                logger.warn(
+                        "Inside Cart Service: Product not found while fetching cart, customerId={}, cartId={}, productId={}, correlationId={}",
+                        customerId,
+                        cart.getId(),
+                        cartItem.getProductId(),
+                        correlationId
+                );
+
+                throw new ResourceNotFoundException(
+                        "Product", "productId", cartItem.getProductId().toString()
+                );
             }
-            CartItemResponseDto cartItemResponseDto = CartItemMapper.cartItemToDtoMapper(cartItem);
+
+            CartItemResponseDto cartItemResponseDto =
+                    CartItemMapper.cartItemToDtoMapper(cartItem);
+
             cartItemResponseDto.setProductResponseDto(product);
             cartItemList.add(cartItemResponseDto);
-
         }
-        cartResponseDto.setItems(cartItemList);
-        return cartResponseDto;
 
+        cartResponseDto.setItems(cartItemList);
+
+        logger.info(
+                "Inside Cart Service: Cart fetched successfully, customerId={}, cartId={}, itemCount={}, correlationId={}",
+                customerId,
+                cart.getId(),
+                cartItemList.size(),
+                correlationId
+        );
+
+        return cartResponseDto;
     }
     @Transactional
     @Override
-    public ResponseDto deleteCartItems(Long customerId) {
-        Cart cart = cartRepository.findByCustomerId(customerId).orElseThrow(
-                ()-> new ResourceNotFoundException("Cart","customerId", customerId.toString())
+    public ResponseDto deleteCartItems(Long customerId, String correlationId) {
+
+        logger.info(
+                "Inside Cart Service: Clearing cart items, customerId={}, correlationId={}",
+                customerId,
+                correlationId
         );
+
+        Cart cart = cartRepository.findByCustomerId(customerId).orElseThrow(() -> {
+            logger.warn(
+                    "Inside Cart Service: Cart not found for clearing items, customerId={}, correlationId={}",
+                    customerId,
+                    correlationId
+            );
+
+            return new ResourceNotFoundException(
+                    "Cart", "customerId", customerId.toString()
+            );
+        });
+
+        int itemCount = cart.getItems().size();
         cart.getItems().clear();
+
+        logger.info(
+                "Inside Cart Service: Cart items cleared successfully, customerId={}, cartId={}, removedItemCount={}, correlationId={}",
+                customerId,
+                cart.getId(),
+                itemCount,
+                correlationId
+        );
+
         return new ResponseDto(
                 HttpStatus.OK.toString(),
                 "cart deleted Successfully"
@@ -97,9 +181,21 @@ public class CartServiceImpl implements IcartService {
 
     @Transactional
     @Override
-    public ResponseDto deleteCart(Long customerId) {
-        logger.info("Inside cart Service: cart service is called");
+    public ResponseDto deleteCart(Long customerId, String correlationId) {
+
+        logger.info(
+                "Inside Cart Service: Deleting cart, customerId={}, correlationId={}",
+                customerId,
+                correlationId
+        );
+
         cartRepository.deleteByCustomerId(customerId);
+
+        logger.info(
+                "Inside Cart Service: Cart deletion executed successfully, customerId={}, correlationId={}",
+                customerId,
+                correlationId
+        );
 
         return new ResponseDto(
                 HttpStatus.OK.toString(),

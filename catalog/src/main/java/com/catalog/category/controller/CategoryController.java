@@ -27,42 +27,46 @@ public class CategoryController {
     IcategoryService icategoryService;
 
     @PostMapping("/category")
-    ResponseEntity<ResponseDto> createCategory(@RequestBody CreateCategoryRequestDto categoryRequestDto){
-        icategoryService.createCategory(categoryRequestDto);
+    ResponseEntity<CategoryResponseDto> createCategory(@RequestBody CreateCategoryRequestDto categoryRequestDto,
+                                               @RequestHeader("Idempotency-Key") String idempotencyKey,
+                                               @RequestHeader("commerceflow-correlation-id") String correlationId){
+        CategoryResponseDto categoryResponseDto = icategoryService.createCategory(categoryRequestDto,idempotencyKey,correlationId);
         return new ResponseEntity<>(
-                new ResponseDto(
-                        HttpStatus.CREATED.toString(),
-                        "Category created Successfully"
-                ),
+                categoryResponseDto,
                 HttpStatus.CREATED
         );
     }
 
     @GetMapping("/category")
     ResponseEntity<CategoryResponseDto> getCategory(@NotNull(message = "id cannot be null")
-                                                    @Positive(message = "id must be a positive number") @RequestParam  Long id){
-        CategoryResponseDto categoryResponseDto = icategoryService.getCategory(id);
+                                                    @Positive(message = "id must be a positive number") @RequestParam  Long id,
+                                                    @RequestHeader("commerceflow-correlation-id") String correlationId){
+        CategoryResponseDto categoryResponseDto = icategoryService.getCategory(id,correlationId);
         return ResponseEntity.ok(categoryResponseDto);
     }
 
     @GetMapping("/category/child")
     ResponseEntity<List<CategoryResponseDto>> getChildCategories(@NotNull(message = "id cannot be null")
-                                                                 @Positive(message = "id must be a positive number") @RequestParam Long id){
-        List<CategoryResponseDto> categoryResponseDtos = icategoryService.getAllChildCategories(id);
+                                                                 @Positive(message = "id must be a positive number") @RequestParam Long id,
+                                                                 @RequestHeader("commerceflow-correlation-id") String correlationId){
+
+        List<CategoryResponseDto> categoryResponseDtos = icategoryService.getAllChildCategories(id,correlationId);
         return  ResponseEntity.ok(categoryResponseDtos);
     }
 
     @PutMapping("/category")
     ResponseEntity<CategoryResponseDto> updateCategory(@Valid @RequestBody UpdateCategoryRequest updateCategoryRequest, @NotNull(message = "id cannot be null")
-    @Positive(message = "id must be a positive number") @RequestParam Long id){
-        CategoryResponseDto categoryResponseDto = icategoryService.updateCategory(updateCategoryRequest,id);
+    @Positive(message = "id must be a positive number") @RequestParam Long id,
+                                                       @RequestHeader("commerceflow-correlation-id") String correlationId){
+        CategoryResponseDto categoryResponseDto = icategoryService.updateCategory(updateCategoryRequest,id,correlationId);
         return ResponseEntity.ok(categoryResponseDto);
     }
 
     @DeleteMapping("/category")
     ResponseEntity<ResponseDto> deleteCategory(@NotNull(message = "id cannot be null")
-                                               @Positive(message = "id must be a positive number") @RequestParam Long id){
-        boolean isDeleted = icategoryService.deleteCategory(id);
+                                               @Positive(message = "id must be a positive number") @RequestParam Long id,
+                                               @RequestHeader("commerceflow-correlation-id") String correlationId){
+        boolean isDeleted = icategoryService.deleteCategory(id,correlationId);
         if(isDeleted){
             return ResponseEntity.ok(
                     new ResponseDto(

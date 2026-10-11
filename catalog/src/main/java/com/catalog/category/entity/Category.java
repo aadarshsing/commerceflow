@@ -31,4 +31,7 @@ public class Category extends BaseEntity {
     @OneToMany(mappedBy = "parentCategory")
     private List<Category> subCategories = new ArrayList<>();
 
+    @Column(unique = true,nullable = false)
+    private String idempotencyKey;
+
 }

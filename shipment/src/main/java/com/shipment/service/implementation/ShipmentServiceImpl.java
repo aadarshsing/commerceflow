@@ -199,9 +199,8 @@ public class ShipmentServiceImpl implements IshipmentService {
                         "REMOVING_RESERVED_Product_FOR_DELIVERED_ORDER" + orderResponseDto.id() + "_PRODUCT_" + productId;
                 inventoryFeignClient.updateStock(
                         productId,
-                        inventoryReserveKey,
-                        Boolean.TRUE,
-                        new UpdateInventoryDto(
+                        inventoryReserveKey,correlationId,
+                        Boolean.TRUE, new UpdateInventoryDto(
                                 orderItem.quantity(),
                                 InventoryOperation.REMOVE_RESERVED,
                                 orderResponseDto.id()

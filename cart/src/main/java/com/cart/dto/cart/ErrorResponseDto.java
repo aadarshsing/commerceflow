@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 
 import java.time.LocalDateTime;
@@ -19,5 +18,5 @@ public class ErrorResponseDto {
     private HttpStatusCode errorCode;
     private String errorMessage;
     private LocalDateTime errorTime;
-    private HashMap<String,String> validatonErrors;
+    private HashMap<String,String> validationErrors;
 }

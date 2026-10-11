@@ -77,7 +77,7 @@ public class CustomerServiceImpl implements IcustomerService {
         try {
             String idempotencyKeyForCart = "CREATE_CART_FOR_CUSTOMER_"+"CUSTOMER_ID_"+customer.getId();
             CreateCartDto cartDto = new CreateCartDto(customer.getId());
-            cartFeignClient.createCart(cartDto, idempotencyKeyForCart);
+            cartFeignClient.createCart(cartDto, idempotencyKeyForCart,correlationId);
 
             logger.info(
                     "Inside Customer Service: Cart created successfully, customerId={}, correlationId={}",
@@ -213,7 +213,7 @@ public class CustomerServiceImpl implements IcustomerService {
         }
         Long customerId = customerResponseDto.get().getId();
         try{
-            cartFeignClient.deleteCart(customerResponseDto.get().getId());
+            cartFeignClient.deleteCart(customerResponseDto.get().getId(),correlationId);
             logger.info(
                     "Inside Customer Service: Cart deleted successfully, customerId={}, correlationId={}",
                     customerId,

@@ -24,8 +24,9 @@ public class CartController {
 
     @PostMapping("/carts")
     public ResponseEntity<ResponseDto> createCart(@Valid @RequestBody CreateCartDto createCartDto,
-    @RequestHeader String idempotencyKey){
-        cartService.createCart(createCartDto,idempotencyKey);
+                                                  @RequestHeader("Idempotency-key") String idempotencyKey,
+                                                  @RequestHeader("commerceflow-correlation-id") String correlationId) {
+        cartService.createCart(createCartDto, idempotencyKey, correlationId);
         return new ResponseEntity<>(
                 new ResponseDto(
                         HttpStatus.CREATED.toString(),
@@ -38,8 +39,9 @@ public class CartController {
     @GetMapping("/carts/customer/{customerId}")
     public ResponseEntity<CartResponseDto> getCart(
             @NotNull(message = "customerId cannot be null")
-            @PathVariable Long customerId){
-        CartResponseDto cartResponseDto = cartService.getCart(customerId);
+            @PathVariable Long customerId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId){
+        CartResponseDto cartResponseDto = cartService.getCart(customerId,correlationId);
         return ResponseEntity.ok(
                 cartResponseDto
         );
@@ -47,17 +49,20 @@ public class CartController {
     @DeleteMapping("carts/{customerId}")
     public ResponseEntity<ResponseDto> deleteCartItems(
             @NotNull(message = "CartId cannot be null")
-            @PathVariable Long customerId
+            @PathVariable Long customerId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId
     ){
-        ResponseDto responseDto = cartService.deleteCartItems(customerId);
+        ResponseDto responseDto = cartService.deleteCartItems(customerId,correlationId);
         return ResponseEntity.ok(responseDto);
     }
     @DeleteMapping("carts/{customerId}/delete")
     public ResponseEntity<ResponseDto> deleteCart(
             @NotNull(message = "CartId cannot be null")
-            @PathVariable Long customerId){
+            @PathVariable Long customerId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId
+            ){
 
-        ResponseDto responseDto = cartService.deleteCart(customerId);
+        ResponseDto responseDto = cartService.deleteCart(customerId,correlationId);
         return ResponseEntity.ok(responseDto);
 
     }

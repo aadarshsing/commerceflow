@@ -100,7 +100,7 @@ public class PaymentServiceImpl implements IPaymentService {
                     payment.getStatus()
 
             );
-            orderFeignClient.confirmOrCancelOrder(createPaymentDto.orderId(),paymentResponseDto,idempotencyKey).getBody();
+            orderFeignClient.confirmOrCancelOrder(createPaymentDto.orderId(),paymentResponseDto,idempotencyKey);
             return new ResponseDto(
                     HttpStatus.CREATED.toString(),
                     PaymentStatus.SUCCESS.toString()

@@ -30,8 +30,11 @@ public class InventoryController {
     IInventoryService inventoryService;
 
     @PostMapping("inventory")
-    ResponseEntity<ResponseDto> createInventory(@Valid @RequestBody CreateInventoryDto createInventoryDto){
-        inventoryService.createInventory(createInventoryDto);
+    ResponseEntity<ResponseDto> createInventory(
+            @Valid @RequestBody CreateInventoryDto createInventoryDto,
+            @RequestHeader("Idempotency-key") String idempotencyKey,
+            @RequestHeader("commerceflow-correlation-id") String correlationId){
+        inventoryService.createInventory(createInventoryDto,idempotencyKey,correlationId);
         return  new ResponseEntity<>(
                 new ResponseDto(
                         HttpStatus.CREATED.toString(),
@@ -45,8 +48,9 @@ public class InventoryController {
     ResponseEntity<InventoryResponseDto> getInventory(
             @NotNull(message = "productId cannot be null")
             @Positive(message = "productId must be greater than 0")
-            @PathVariable Long productId){
-        InventoryResponseDto inventoryResponseDto = inventoryService.getInventory(productId);
+            @PathVariable Long productId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId){
+        InventoryResponseDto inventoryResponseDto = inventoryService.getInventory(productId,correlationId);
         return  ResponseEntity.ok(inventoryResponseDto);
     }
 
@@ -57,10 +61,11 @@ public class InventoryController {
             @PathVariable Long productId,
             @NotBlank(message = "idempotencyKey cannot be null,empty or Blank")
             @RequestParam String idempotencyKey,
+            @RequestHeader("commerceflow-correlation-id") String correlationId,
             @NotNull(message = "callFromOrder cannot be null")
             @RequestParam Boolean callFromOrder,
             @Valid @RequestBody UpdateInventoryDto updateInventoryDto){
-        InventoryResponseDto inventoryResponseDto = inventoryService.updateInventory(productId,idempotencyKey,callFromOrder, updateInventoryDto);
+        InventoryResponseDto inventoryResponseDto = inventoryService.updateInventory(productId,idempotencyKey,correlationId, callFromOrder, updateInventoryDto);
         return ResponseEntity.ok(inventoryResponseDto);
     }
 
@@ -73,15 +78,18 @@ public class InventoryController {
                     value = 1,
                     message = "Quantity must be greater than 0"
             )
-            @RequestParam int lowStockThreshold){
-        InventoryResponseDto inventoryResponseDto = inventoryService.updateInventoryLowStockThreshold(productId,lowStockThreshold);
+            @RequestParam int lowStockThreshold,
+            @RequestHeader("commerceflow-correlation-id") String correlationId){
+        InventoryResponseDto inventoryResponseDto = inventoryService.updateInventoryLowStockThreshold(productId,lowStockThreshold,correlationId);
         return  ResponseEntity.ok(inventoryResponseDto);
     }
 
     @PostMapping("/inventories/bulk")
-    ResponseEntity<List<InventoryResponseDto>> createBulkInventories(@Valid @RequestBody List<CreateInventoryDto> createInventoryDtoList){
+    ResponseEntity<List<InventoryResponseDto>> createBulkInventories(
+            @Valid @RequestBody List<CreateInventoryDto> createInventoryDtoList,
+            @RequestHeader("commerceflow-correlation-id") String correlationId){
 
-        List<InventoryResponseDto> inventoryResponseDtos = inventoryService.createBulkInventories(createInventoryDtoList);
+        List<InventoryResponseDto> inventoryResponseDtos = inventoryService.createBulkInventories(createInventoryDtoList,correlationId);
         return ResponseEntity.status(HttpStatus.CREATED).body(inventoryResponseDtos);
     }
 

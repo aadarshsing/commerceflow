@@ -68,7 +68,8 @@ public class ProductController {
 
     @GetMapping("/product")
     ResponseEntity<ProductResponseDto> getProductById(@NotNull(message = "id cannot be null")
-                                                         @RequestParam Long id,@RequestHeader("commerceflow-correlation-id") String correlationId){
+                                                         @RequestParam Long id,
+                                                      @RequestHeader("commerceflow-correlation-id") String correlationId){
         ProductResponseDto productResponseDto = iproductService.getProductById(id,correlationId);
         return new ResponseEntity<>(
                 productResponseDto,

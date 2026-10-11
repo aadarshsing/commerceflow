@@ -30,8 +30,9 @@ public class CartItemController {
     @PostMapping("/carts/{cartId}/items")
     ResponseEntity<ResponseDto> createCartItem(
             @NotNull(message = "cartId cannot be null")
-            @PathVariable Long cartId, @Valid @RequestBody CreateCartItemDto createCartItemDto){
-        cartItemService.createCartItem(cartId,createCartItemDto);
+            @PathVariable Long cartId, @Valid @RequestBody CreateCartItemDto createCartItemDto,
+            @RequestHeader("commerceflow-correlation-id") String correlationId) {
+        cartItemService.createCartItem(cartId, createCartItemDto,correlationId);
 
         return new ResponseEntity<>(
                 new ResponseDto(
@@ -44,9 +45,10 @@ public class CartItemController {
     @PostMapping("/carts/{cartId}/bulk/items")
     ResponseEntity<ResponseDto> createCartItemsInBulk(
             @NotNull(message = "cartId cannot be null")
-            @PathVariable Long cartId, @Valid @RequestBody List<CreateCartItemDto> createCartItemDto
+            @PathVariable Long cartId, @Valid @RequestBody List<CreateCartItemDto> createCartItemDto,
+            @RequestHeader("commerceflow-correlation-id") String correlationId
     ){
-        cartItemService.createBulkCartItem(cartId,createCartItemDto);
+        cartItemService.createBulkCartItem(cartId,createCartItemDto,correlationId);
         return new ResponseEntity<>(
                 new ResponseDto(
                         HttpStatus.CREATED.toString(),
@@ -58,8 +60,10 @@ public class CartItemController {
     @GetMapping("/carts/{cartId}")
     ResponseEntity<CartResponseDto> getCart(
             @NotNull(message = "cartId cannot be null")
-            @PathVariable Long cartId){
-        CartResponseDto cartItems = cartItemService.getCart(cartId);
+            @PathVariable Long cartId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId
+    ){
+        CartResponseDto cartItems = cartItemService.getCart(cartId,correlationId);
         return ResponseEntity.ok(cartItems);
 
     }
@@ -69,9 +73,11 @@ public class CartItemController {
             @NotNull(message = "cartId cannot be null")
             @PathVariable Long cartId,
             @NotNull(message = "itemsId cannot be null")
-            @PathVariable Long itemsId,@Valid @RequestBody UpdateCartItemDto cartItem){
+            @PathVariable Long itemsId,@Valid @RequestBody UpdateCartItemDto cartItem,
+            @RequestHeader("commerceflow-correlation-id") String correlationId
+    ){
 
-        CartResponseDto cartResponseDto = cartItemService.updateCartItem(cartId,itemsId,cartItem);
+        CartResponseDto cartResponseDto = cartItemService.updateCartItem(cartId,itemsId,cartItem,correlationId);
         return new ResponseEntity<>(
                 cartResponseDto,
                 HttpStatus.OK
@@ -84,9 +90,11 @@ public class CartItemController {
             @NotNull(message = "cartId cannot be null")
             @PathVariable Long cartId,
             @NotNull(message = "cartId cannot be null")
-            @PathVariable Long itemId){
+            @PathVariable Long itemId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId
+    ){
 
-        cartItemService.deleteCartItem(cartId,itemId);
+        cartItemService.deleteCartItem(cartId,itemId,correlationId);
         return ResponseEntity.ok(
                 new ResponseDto(
                         HttpStatus.OK.toString(),

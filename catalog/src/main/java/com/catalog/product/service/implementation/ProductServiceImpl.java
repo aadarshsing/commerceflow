@@ -103,13 +103,16 @@ public class ProductServiceImpl implements IproductService {
                     correlationId
             );
 
-
+            idempotencyKey = idempotencyKey  + "_Product_"+product.getId();
             inventoryFeignClient.createInventory(
                     new CreateInventoryDto(
                             product.getId(),
                             productRequestDto.availableQuantity(),
                             productRequestDto.lowStockThreshold()
-                    )
+                    ),
+                    idempotencyKey,
+                    correlationId
+
             );
             logger.info(
                     "Inside Product Service: Inventory created successfully, productId={}, correlationId={}",

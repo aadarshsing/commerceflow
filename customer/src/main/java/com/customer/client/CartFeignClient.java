@@ -17,10 +17,13 @@ import org.springframework.web.bind.annotation.*;
 public interface CartFeignClient {
 
     @PostMapping("api/carts")
-    ResponseEntity<ResponseDto> createCart(@Valid @RequestBody CreateCartDto createCartDto, @RequestHeader String idempotencyKey);
+    ResponseEntity<ResponseDto> createCart(@Valid @RequestBody CreateCartDto createCartDto,
+                                           @RequestHeader("Idempotency-key") String idempotencyKey,
+                                           @RequestHeader("commerceflow-correlation-id") String correlationId);
 
     @DeleteMapping("api/carts/{customerId}/delete")
     ResponseEntity<ResponseDto> deleteCart(
             @NotNull(message = "CartId cannot be null")
-            @PathVariable Long customerId);
+            @PathVariable Long customerId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId);
 }

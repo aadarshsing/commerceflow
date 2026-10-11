@@ -10,27 +10,31 @@ public interface IcartService {
      *
      * @param createCartDto
      * @param idempotencyKey
+     * @param correlationId
      */
-    void createCart(CreateCartDto createCartDto,String idempotencyKey);
+    void createCart(CreateCartDto createCartDto,String idempotencyKey,String correlationId);
 
     /***
      *
      * @param customerId
+     * @param correlationId
      * @return :- it return cart data corresponding to customer Id
      */
-    CartResponseDto getCart(Long customerId);
+    CartResponseDto getCart(Long customerId,String correlationId);
 
     /**
      *
      * @param customerId
+     * @param correlationId
      * @return responseDto whether cart is deleted or not
      */
-    ResponseDto deleteCartItems(Long customerId);
+    ResponseDto deleteCartItems(Long customerId,String correlationId);
 
     /**
      *
      * @param customerId
+     * @param correlationId
      * @return
      */
-    ResponseDto deleteCart(Long customerId);
+    ResponseDto deleteCart(Long customerId,String correlationId);
 }
