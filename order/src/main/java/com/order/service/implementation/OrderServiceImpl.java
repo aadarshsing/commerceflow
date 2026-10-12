@@ -60,24 +60,74 @@ public class OrderServiceImpl implements IOrderService {
 
 
     @Override
-    public OrderResponseDto getOrderById(Long id) {
-        Order order = orderRepository.findById(id).orElseThrow(
-                ()-> new ResourceNotFoundException("Order","orderId",id.toString())
+    public OrderResponseDto getOrderById(Long id, String correlationId) {
+
+        logger.info(
+                "Inside Order Service: Fetching order by ID, orderId={}, correlationId={}",
+                id,
+                correlationId
         );
-        return  OrderMapper.orderToOrderResponseDtoMapper(order);
+
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> {
+                    logger.warn(
+                            "Inside Order Service: Order not found, orderId={}, correlationId={}",
+                            id,
+                            correlationId
+                    );
+
+                    return new ResourceNotFoundException(
+                            "Order",
+                            "orderId",
+                            id.toString()
+                    );
+                });
+
+        logger.info(
+                "Inside Order Service: Order fetched successfully, orderId={}, correlationId={}",
+                order.getId(),
+                correlationId
+        );
+
+        return OrderMapper.orderToOrderResponseDtoMapper(order);
     }
 
     @Override
-    public Page<OrderResponseDto> getOrdersByCustomerId(Long customerId, int page, int size) {
+    public Page<OrderResponseDto> getOrdersByCustomerId(
+            Long customerId,
+            String correlationId,
+            int page,
+            int size) {
+
+        logger.info(
+                "Inside Order Service: Fetching orders by customer ID, customerId={}, page={}, size={}, correlationId={}",
+                customerId,
+                page,
+                size,
+                correlationId
+        );
 
         Pageable pageable = PageRequest.of(
                 page,
                 size,
-                Sort.by(Sort.Direction.DESC,"createdAt")
+                Sort.by(Sort.Direction.DESC, "createdAt")
         );
-        Page<Order> orderList = orderRepository.findAllOrderByCustomerId(customerId,pageable);
-        return orderList.map(OrderMapper::orderToOrderResponseDtoMapper);
 
+        Page<Order> orderList = orderRepository.findAllOrderByCustomerId(
+                customerId,
+                pageable
+        );
+
+        logger.info(
+                "Inside Order Service: Orders fetched successfully, customerId={}, totalElements={}, totalPages={}, currentPage={}, correlationId={}",
+                customerId,
+                orderList.getTotalElements(),
+                orderList.getTotalPages(),
+                orderList.getNumber(),
+                correlationId
+        );
+
+        return orderList.map(OrderMapper::orderToOrderResponseDtoMapper);
     }
 
 
@@ -100,7 +150,7 @@ public class OrderServiceImpl implements IOrderService {
                 cartCheckOutRequest.customerId(),
                 cartCheckOutRequest.shippingAddressId());
 
-        CartResponseDto cart = cartFeignClient.getCart(cartCheckOutRequest.cartId()).getBody();
+        CartResponseDto cart = cartFeignClient.getCart(cartCheckOutRequest.cartId(),correlationId).getBody();
 
         if(cart != null && cart.getItems().isEmpty()){
             logger.warn("Cart is empty. correlationId={}, cartId={}",
@@ -114,7 +164,7 @@ public class OrderServiceImpl implements IOrderService {
                 cartCheckOutRequest.cartId(),
                 cart != null ? cart.getItems().size() : null);
 
-        Boolean isExist = customerFeignClient.checkCustomerExist(cartCheckOutRequest.customerId()).getBody();
+        Boolean isExist = customerFeignClient.checkCustomerExist(cartCheckOutRequest.customerId(),correlationId).getBody();
         logger.debug("Customer validation completed. correlationId={}, customerId={}, exists={}",
                 correlationId,
                 cartCheckOutRequest.customerId(),
@@ -152,7 +202,7 @@ public class OrderServiceImpl implements IOrderService {
 
             address =
                     customerFeignClient.getAddress(
-                            cartCheckOutRequest.shippingAddressId()
+                            cartCheckOutRequest.shippingAddressId(),correlationId
                     ).getBody();
 
             logger.debug("Shipping address fetched successfully. correlationId={}, addressId={}, addressCustomerId={}",
@@ -313,53 +363,185 @@ public class OrderServiceImpl implements IOrderService {
 
     }
     @Override
-    public void createOrderFromBuyNow(String idempotencyKey, BuyNowRequest buyNowRequest) {
-        Optional<Order> checkOrderExist = orderRepository.findByIdempotencyKey(idempotencyKey);
-        if(checkOrderExist.isPresent()){
-            logger.info("Order Already Existed. orderId={}, orderStatus={}",
+    public OrderResponseDto createOrderFromBuyNow(
+            String idempotencyKey,
+            String correlationId,
+            BuyNowRequest buyNowRequest) {
+
+        logger.info(
+                "Inside Order Service: Creating order using Buy Now, customerId={}, productId={}, quantity={}, idempotencyKey={}, correlationId={}",
+                buyNowRequest.customerId(),
+                buyNowRequest.productId(),
+                buyNowRequest.quantity(),
+                idempotencyKey,
+                correlationId
+        );
+
+        Optional<Order> checkOrderExist =
+                orderRepository.findByIdempotencyKey(idempotencyKey);
+
+        if (checkOrderExist.isPresent()) {
+            logger.info(
+                    "Inside Order Service: Order already exists, orderId={}, orderStatus={}, idempotencyKey={}, correlationId={}",
                     checkOrderExist.get().getId(),
-                    checkOrderExist.get().getOrderStatus());
+                    checkOrderExist.get().getOrderStatus(),
+                    idempotencyKey,
+                    correlationId
+            );
 
-            return ;
+            return OrderMapper.orderToOrderResponseDtoMapper(
+                    checkOrderExist.get()
+            );
         }
 
-        Boolean isExist = customerFeignClient.checkCustomerExist(buyNowRequest.customerId()).getBody();
-        if(!isExist){
-            throw  new ResourceNotFoundException("Customer","CustomerId",buyNowRequest.customerId().toString());
+        Boolean isExist = customerFeignClient
+                .checkCustomerExist(buyNowRequest.customerId(),correlationId)
+                .getBody();
+
+        if (!Boolean.TRUE.equals(isExist)) {
+            logger.warn(
+                    "Inside Order Service: Customer not found, customerId={}, correlationId={}",
+                    buyNowRequest.customerId(),
+                    correlationId
+            );
+
+            throw new ResourceNotFoundException(
+                    "Customer",
+                    "CustomerId",
+                    buyNowRequest.customerId().toString()
+            );
         }
+
         Order order = new Order();
-        AddressResponseDto address = customerFeignClient.getAddress(buyNowRequest.shippingAddressId()).getBody();
+        AddressResponseDto address = null;
 
-        ProductResponseDto product = catalogFeignClient.getProductById(buyNowRequest.productId()).getBody();
-
-        if (product.status().equals(ProductStatus.INACTIVE)) {
-            throw new ResourceNotActiveException("Product", "productId", buyNowRequest.productId().toString());
-        }
         try {
-            String inventoryReserveKey =
-                    "RESERVE_ORDER_" + order.getId() + "_PRODUCT_" + product.id();
-            inventoryFeignClient.updateStock(
-                    product.id(),
-                    inventoryReserveKey,c,
-                    Boolean.TRUE, new UpdateInventoryDto(
-                            buyNowRequest.quantity(),
-                            InventoryOperation.RESERVE,
-                            order.getId()
-                    ));
-        } catch (Exception e) {
-            throw new IllegalStateException("Something happend wrong. Please try again",e);
+            logger.info(
+                    "Inside Order Service: Fetching shipping address, addressId={}, customerId={}, correlationId={}",
+                    buyNowRequest.shippingAddressId(),
+                    buyNowRequest.customerId(),
+                    correlationId
+            );
+
+            address = customerFeignClient
+                    .getAddress(buyNowRequest.shippingAddressId(),correlationId)
+                    .getBody();
+
+            if (!address.customerId().equals(buyNowRequest.customerId())) {
+                logger.warn(
+                        "Inside Order Service: Shipping address customer mismatch, addressId={}, addressCustomerId={}, requestCustomerId={}, correlationId={}",
+                        buyNowRequest.shippingAddressId(),
+                        address.customerId(),
+                        buyNowRequest.customerId(),
+                        correlationId
+                );
+
+                throw new IllegalStateException(
+                        "CustomerID does not match with Address's customer's ID"
+                );
+            }
+
+            logger.info(
+                    "Inside Order Service: Shipping address validated successfully, addressId={}, customerId={}, correlationId={}",
+                    buyNowRequest.shippingAddressId(),
+                    buyNowRequest.customerId(),
+                    correlationId
+            );
+
+        } catch (FeignException e) {
+            logger.error(
+                    "Inside Order Service: Failed to fetch shipping address, addressId={}, status={}, correlationId={}",
+                    buyNowRequest.shippingAddressId(),
+                    e.status(),
+                    correlationId,
+                    e
+            );
+
+            throw e;
         }
+
+        ProductResponseDto product = null;
+
+        try {
+            logger.info(
+                    "Inside Order Service: Fetching product details, productId={}, correlationId={}",
+                    buyNowRequest.productId(),
+                    correlationId
+            );
+
+            product = catalogFeignClient
+                    .getProductById(buyNowRequest.productId(),correlationId)
+                    .getBody();
+
+            if (ProductStatus.INACTIVE.toString()
+                    .equals(product.status().toString())) {
+
+                logger.warn(
+                        "Inside Order Service: Product is inactive, productId={}, correlationId={}",
+                        product.id(),
+                        correlationId
+                );
+
+                throw new ResourceNotActiveException(
+                        "Product",
+                        "productId",
+                        product.id().toString()
+                );
+            }
+
+            logger.info(
+                    "Inside Order Service: Product fetched and validated successfully, productId={}, productStatus={}, correlationId={}",
+                    product.id(),
+                    product.status(),
+                    correlationId
+            );
+
+        } catch (FeignException e) {
+            logger.error(
+                    "Inside Order Service: Failed to fetch product details, productId={}, status={}, correlationId={}",
+                    buyNowRequest.productId(),
+                    e.status(),
+                    correlationId,
+                    e
+            );
+
+            throw e;
+        }
+
         OrderAddress orderAddress = new OrderAddress();
         orderAddress.setOrder(order);
-        order.setShippingAddress(OrderMapper.shippingAddressToOrderAddress(address,orderAddress));
-        OrderItem orderItem = OrderMapper.buyNowRequestToOrderMapper(buyNowRequest,new OrderItem(),product);
+
+        order.setShippingAddress(
+                OrderMapper.shippingAddressToOrderAddress(
+                        address,
+                        orderAddress
+                )
+        );
+
+        OrderItem orderItem = OrderMapper.buyNowRequestToOrderMapper(
+                buyNowRequest,
+                new OrderItem(),
+                product
+        );
+
         orderItem.setOrder(order);
         order.setTotalAmount(orderItem.getTotalPrice());
         order.setOrderItems(List.of(orderItem));
         order.setCustomerId(buyNowRequest.customerId());
         order.setOrderStatus(OrderStatus.CREATED);
         order.setIdempotencyKey(idempotencyKey);
-        orderRepository.save(order);
+
+        order = orderRepository.save(order);
+
+        logger.info(
+                "Inside Order Service: Order saved successfully, orderId={}, customerId={}, productId={}, totalAmount={}, orderStatus={}, correlationId={}",
+                order.getId(),
+                order.getCustomerId(),
+                product.id(),
+                order.getTotalAmount(),
+                order.getOrderStatus(),
+                correlationId
+        );
 
         notificationFeignClient.createNotification(
                 new CreateNotificationDto(
@@ -369,7 +551,71 @@ public class OrderServiceImpl implements IOrderService {
                         "Order",
                         "Order is Created Successfully",
                         order.getId().toString()
-                ));
+                )
+        );
+
+        logger.info(
+                "Inside Order Service: Order created notification sent successfully, orderId={}, customerId={}, correlationId={}",
+                order.getId(),
+                order.getCustomerId(),
+                correlationId
+        );
+
+        try {
+            String inventoryReserveKey =
+                    "RESERVE_ORDER_" + order.getId()
+                            + "_PRODUCT_" + product.id();
+
+            logger.info(
+                    "Inside Order Service: Reserving inventory, orderId={}, productId={}, quantity={}, inventoryReserveKey={}, correlationId={}",
+                    order.getId(),
+                    product.id(),
+                    buyNowRequest.quantity(),
+                    inventoryReserveKey,
+                    correlationId
+            );
+
+            inventoryFeignClient.updateStock(
+                    product.id(),
+                    inventoryReserveKey,
+                    correlationId,
+                    Boolean.TRUE,
+                    new UpdateInventoryDto(
+                            buyNowRequest.quantity(),
+                            InventoryOperation.RESERVE,
+                            order.getId()
+                    )
+            );
+
+            logger.info(
+                    "Inside Order Service: Inventory reserved successfully, orderId={}, productId={}, quantity={}, correlationId={}",
+                    order.getId(),
+                    product.id(),
+                    buyNowRequest.quantity(),
+                    correlationId
+            );
+
+        } catch (Exception e) {
+            logger.error(
+                    "Inside Order Service: Inventory reservation failed, marking order as CANCELLED, orderId={}, productId={}, quantity={}, correlationId={}",
+                    order.getId(),
+                    product.id(),
+                    buyNowRequest.quantity(),
+                    correlationId,
+                    e
+            );
+
+            order.setOrderStatus(OrderStatus.CANCELLED);
+            orderRepository.save(order);
+
+            logger.warn(
+                    "Inside Order Service: Order marked as CANCELLED because inventory reservation failed, orderId={}, correlationId={}",
+                    order.getId(),
+                    correlationId
+            );
+
+            throw new RuntimeException(e);
+        }
 
         notificationFeignClient.createNotification(
                 new CreateNotificationDto(
@@ -379,18 +625,30 @@ public class OrderServiceImpl implements IOrderService {
                         "Payment",
                         "Payment Pending",
                         order.getId().toString()
-                ));
+                )
+        );
 
+        logger.info(
+                "Inside Order Service: Payment pending notification sent successfully, orderId={}, customerId={}, correlationId={}",
+                order.getId(),
+                order.getCustomerId(),
+                correlationId
+        );
 
+        logger.info(
+                "Inside Order Service: Buy Now order creation completed successfully, orderId={}, customerId={}, orderStatus={}, correlationId={}",
+                order.getId(),
+                order.getCustomerId(),
+                order.getOrderStatus(),
+                correlationId
+        );
 
-        // we will remove items after begin dispatch or delivered
-
+        return OrderMapper.orderToOrderResponseDtoMapper(order);
     }
 
     @Override
-    public OrderResponseDto makeOrderConfirmOrCancel(Long orderId, PaymentResponseDto paymentResponseDto, String idempotencyKey) {
+    public OrderResponseDto makeOrderConfirmOrCancel(Long orderId, PaymentResponseDto paymentResponseDto, String idempotencyKey, String correlationId) {
 
-        String correlationId = "OrderConfirmation";
         Optional<Order> checkForIdempotent = orderRepository.findByIdempotencyKey(idempotencyKey);
         if(checkForIdempotent.isPresent()){
 
@@ -471,7 +729,7 @@ public class OrderServiceImpl implements IOrderService {
                         "RELEASE_ORDER_" + order.getId() + "_PRODUCT_" + orderItem.getProductId();
                 inventoryFeignClient.updateStock(
                         orderItem.getProductId(),
-                        inventoryReserveKey, ,
+                        inventoryReserveKey,correlationId,
                         Boolean.TRUE, new UpdateInventoryDto(
                                 orderItem.getQuantity(),
                                 InventoryOperation.RELEASE,
@@ -543,7 +801,7 @@ public class OrderServiceImpl implements IOrderService {
             }
 
             if (HttpStatus.CREATED.toString().equals(responseDto.statusCode())) {
-                cartFeignClient.deleteCartItems(order.getCustomerId());
+                cartFeignClient.deleteCartItems(order.getCustomerId(),correlationId);
                 logger.info("Cart cleared after successful order confirmation. correlationId={}, customerId={}, orderId={}",
                         correlationId,
                         order.getCustomerId(),
@@ -605,7 +863,7 @@ public class OrderServiceImpl implements IOrderService {
                         "RELEASE_ORDER_" + order.getId() + "_PRODUCT_" + orderItem.getProductId();
                 inventoryFeignClient.updateStock(
                         orderItem.getProductId(),
-                        inventoryReserveKey, ,
+                        inventoryReserveKey,correlationId,
                         Boolean.TRUE, new UpdateInventoryDto(
                                 orderItem.getQuantity(),
                                 InventoryOperation.RELEASE,
@@ -627,15 +885,28 @@ public class OrderServiceImpl implements IOrderService {
     }
 
     @Override
-    public void makeOrderTransition(Long orderId, OrderStatus orderStatus) {
+    public void makeOrderTransition(Long orderId, OrderStatus orderStatus, String correlationId) {
+        logger.info("CorrelationId: {} - Starting order status transition for orderId: {}, targetStatus: {}",
+                correlationId, orderId, orderStatus);
+
         Order order = orderRepository.findById(orderId).orElseThrow(
-                ()-> new ResourceNotFoundException("Order","orderId",orderId.toString())
+                () -> {
+                    logger.warn("CorrelationId: {} - Order not found for orderId: {}", correlationId, orderId);
+                    return new ResourceNotFoundException("Order", "orderId", orderId.toString());
+                }
         );
+
         OrderStatus currentOrderStatus = order.getOrderStatus();
+
+        logger.info("CorrelationId: {} - Current status of orderId {} is {}",
+                correlationId, orderId, currentOrderStatus);
+
         if (currentOrderStatus == OrderStatus.CREATED) {
 
             if (orderStatus != OrderStatus.CONFIRMED &&
                     orderStatus != OrderStatus.CANCELLED) {
+                logger.warn("CorrelationId: {} - Invalid status transition for orderId {}: {} -> {}",
+                        correlationId, orderId, currentOrderStatus, orderStatus);
                 throw new IllegalStateException(
                         "Order can only be CONFIRMED or CANCELLED from CREATED"
                 );
@@ -645,6 +916,8 @@ public class OrderServiceImpl implements IOrderService {
 
             if (orderStatus != OrderStatus.PROCESSING &&
                     orderStatus != OrderStatus.CANCELLED) {
+                logger.warn("CorrelationId: {} - Invalid status transition for orderId {}: {} -> {}",
+                        correlationId, orderId, currentOrderStatus, orderStatus);
                 throw new IllegalStateException(
                         "Order can only be PROCESSING or CANCELLED from CONFIRMED"
                 );
@@ -654,6 +927,8 @@ public class OrderServiceImpl implements IOrderService {
 
             if (orderStatus != OrderStatus.SHIPPED &&
                     orderStatus != OrderStatus.CANCELLED) {
+                logger.warn("CorrelationId: {} - Invalid status transition for orderId {}: {} -> {}",
+                        correlationId, orderId, currentOrderStatus, orderStatus);
                 throw new IllegalStateException(
                         "Order can only be SHIPPED or CANCELLED from PROCESSING"
                 );
@@ -662,6 +937,8 @@ public class OrderServiceImpl implements IOrderService {
         } else if (currentOrderStatus == OrderStatus.SHIPPED) {
 
             if (orderStatus != OrderStatus.DELIVERED) {
+                logger.warn("CorrelationId: {} - Invalid status transition for orderId {}: {} -> {}",
+                        correlationId, orderId, currentOrderStatus, orderStatus);
                 throw new IllegalStateException(
                         "Order can only be DELIVERED from SHIPPED"
                 );
@@ -669,22 +946,42 @@ public class OrderServiceImpl implements IOrderService {
 
         } else if (currentOrderStatus == OrderStatus.DELIVERED) {
 
+            logger.warn("CorrelationId: {} - Cannot change status of delivered orderId {}",
+                    correlationId, orderId);
             throw new IllegalStateException(
                     "Delivered order cannot change its status"
             );
 
         } else if (currentOrderStatus == OrderStatus.CANCELLED) {
 
+            logger.warn("CorrelationId: {} - Cannot change status of cancelled orderId {}",
+                    correlationId, orderId);
             throw new IllegalStateException(
                     "Cancelled order cannot change its status"
             );
         }
+
         order.setOrderStatus(orderStatus);
         orderRepository.save(order);
-        sendOrderNotification(order,orderStatus);
+
+        logger.info("CorrelationId: {} - Order status updated successfully for orderId: {} from {} to {}",
+                correlationId, orderId, currentOrderStatus, orderStatus);
+
+        sendOrderNotification(order, orderStatus);
+
+        logger.info("CorrelationId: {} - Order status transition completed for orderId: {}",
+                correlationId, orderId);
     }
-    private void sendOrderNotification(Order order,OrderStatus orderStatus){
-        NotificationType notificationType = switch (orderStatus){
+    private void sendOrderNotification(Order order, OrderStatus orderStatus) {
+
+        logger.info(
+                "Inside Order Service: Sending order notification, orderId={}, customerId={}, orderStatus={}",
+                order.getId(),
+                order.getCustomerId(),
+                orderStatus
+        );
+
+        NotificationType notificationType = switch (orderStatus) {
 
             case CONFIRMED -> NotificationType.ORDER_CONFIRMED;
             case PROCESSING -> NotificationType.ORDER_PROCESSING;
@@ -693,8 +990,17 @@ public class OrderServiceImpl implements IOrderService {
             case CANCELLED -> NotificationType.ORDER_CANCELLED;
 
             default -> null;
-
         };
+
+        if (notificationType == null) {
+            logger.warn(
+                    "Inside Order Service: No notification type configured for order status, orderId={}, orderStatus={}",
+                    order.getId(),
+                    orderStatus
+            );
+            return;
+        }
+
         notificationFeignClient.createNotification(
                 new CreateNotificationDto(
                         order.getCustomerId(),
@@ -703,16 +1009,46 @@ public class OrderServiceImpl implements IOrderService {
                         "Order",
                         "Order state transition",
                         order.getId().toString()
-                        ));
+                )
+        );
+
+        logger.info(
+                "Inside Order Service: Order notification sent successfully, orderId={}, customerId={}, notificationType={}, orderStatus={}",
+                order.getId(),
+                order.getCustomerId(),
+                notificationType,
+                orderStatus
+        );
     }
 
     @Override
-    public Boolean checkOrder(Long orderId) {
+    public Boolean checkOrder(Long orderId, String correlationId) {
+
+        logger.info(
+                "Inside Order Service: Checking order status, orderId={}, correlationId={}",
+                orderId,
+                correlationId
+        );
+
         Optional<Order> order = orderRepository.findById(orderId);
-        if(order.isPresent() && order.get().getOrderStatus().equals(OrderStatus.CONFIRMED)){
+
+        if (order.isPresent()
+                && order.get().getOrderStatus().equals(OrderStatus.CONFIRMED)) {
+
+            logger.info(
+                    "Inside Order Service: Order exists and is CONFIRMED, orderId={}, correlationId={}",
+                    orderId,
+                    correlationId
+            );
+
             return Boolean.TRUE;
-        }
-        else{
+        } else {
+            logger.info(
+                    "Inside Order Service: Order not found or not CONFIRMED, orderId={}, correlationId={}",
+                    orderId,
+                    correlationId
+            );
+
             return Boolean.FALSE;
         }
     }

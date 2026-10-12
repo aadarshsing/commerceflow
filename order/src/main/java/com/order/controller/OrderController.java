@@ -56,9 +56,10 @@ public class OrderController {
     @PostMapping("/orders/buy-now")
     public ResponseEntity<ResponseDto> createOrderFromProduct(
             @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("commerceflow-correlation-id") String correlationId,
             @Valid @RequestBody BuyNowRequest buyNowRequest){
 
-        orderService.createOrderFromBuyNow(idempotencyKey,buyNowRequest);
+        orderService.createOrderFromBuyNow(idempotencyKey, , buyNowRequest);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ResponseDto(
                 HttpStatus.CREATED.toString(),
                 "Order is created Successfully"
@@ -74,38 +75,40 @@ public class OrderController {
             PaymentResponseDto paymentResponseDto,
             @NotBlank(message = "idempotencyKey cannot be null, empty or blank")
             @RequestParam
-            String idempotencyKey
+            String idempotencyKey,
+            @RequestHeader("commerceflow-correlation-id") String correlationId
     ){
-        OrderResponseDto orderResponseDto = orderService.makeOrderConfirmOrCancel(orderId,paymentResponseDto,idempotencyKey);
+        OrderResponseDto orderResponseDto = orderService.makeOrderConfirmOrCancel(orderId,paymentResponseDto,idempotencyKey, );
         return ResponseEntity.ok(orderResponseDto);
     }
     @GetMapping("/orders/{id}")
     public ResponseEntity<OrderResponseDto> getOrder(
             @NotNull(message = "orderId cannot be null")
-            @PathVariable Long id){
-        OrderResponseDto orderResponseDto = orderService.getOrderById(id);
+            @PathVariable Long id,@RequestHeader("commerceflow-correlation-id") String correlationId){
+        OrderResponseDto orderResponseDto = orderService.getOrderById(id, );
         return  ResponseEntity.ok(orderResponseDto);
     }
     @GetMapping("/orders/{orderId}/exist")
     public ResponseEntity<Boolean> checkOrder(
             @NotNull(message = "orderId cannot be null")
-            @PathVariable Long orderId
+            @PathVariable Long orderId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId
     ){
-        Boolean isPresent = orderService.checkOrder(orderId);
+        Boolean isPresent = orderService.checkOrder(orderId, );
         return ResponseEntity.ok(isPresent);
     }
     @GetMapping("/customers/{customerId}/orders")
     public ResponseEntity<Page<OrderResponseDto>> listOrdersByCustomer(
             @NotNull(message = "customerId cannot be null")
             @PathVariable Long customerId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size){
 
         Page<OrderResponseDto> list = orderService.getOrdersByCustomerId(
-                customerId,
+                customerId, ,
                 page,
-                size
-        );
+                size);
         return ResponseEntity.ok(list);
 
     }
@@ -117,8 +120,9 @@ public class OrderController {
             Long orderId,
             @NotNull(message = "status cannot be null")
             @RequestParam
-            OrderStatus orderStatus){
-        orderService.makeOrderTransition(orderId, orderStatus);
+            OrderStatus orderStatus,
+            @RequestHeader("commerceflow-correlation-id") String correlationId){
+        orderService.makeOrderTransition(orderId, orderStatus, );
         return ResponseEntity.status(HttpStatus.OK).body(
                 new ResponseDto(
                         HttpStatus.OK.toString(),
@@ -131,8 +135,8 @@ public class OrderController {
     public ResponseEntity<ResponseDto> cancelOrder(
             @NotNull(message = "orderId cannot be null")
             @PathVariable
-            Long orderId){
-        orderService.makeOrderTransition(orderId, OrderStatus.CANCELLED);
+            Long orderId,@RequestHeader("commerceflow-correlation-id") String correlationId){
+        orderService.makeOrderTransition(orderId, OrderStatus.CANCELLED, );
         return ResponseEntity.status(HttpStatus.OK).body(
                 new ResponseDto(
                         HttpStatus.OK.toString(),

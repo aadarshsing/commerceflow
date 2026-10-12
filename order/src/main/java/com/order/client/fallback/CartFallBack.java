@@ -10,14 +10,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class CartFallBack implements CartFeignClient {
     @Override
-    public ResponseEntity<CartResponseDto> getCart(Long cartId) {
+    public ResponseEntity<CartResponseDto> getCart(Long cartId, String correlationId) {
         throw new ServiceUnavailableException(
                 "Cart Service is currently unavailable"
         );
     }
 
     @Override
-    public ResponseEntity<ResponseDto> deleteCartItems(Long customerId) {
+    public ResponseEntity<ResponseDto> deleteCartItems(Long customerId, String correlationId) {
         throw new ServiceUnavailableException(
                 "Cart Service is currently unavailable"
         );

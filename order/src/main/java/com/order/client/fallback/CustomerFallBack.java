@@ -9,14 +9,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class CustomerFallBack implements CustomerFeignClient {
     @Override
-    public ResponseEntity<AddressResponseDto> getAddress(Long addressId) {
+    public ResponseEntity<AddressResponseDto> getAddress(Long addressId, String correlationId) {
         throw new ServiceUnavailableException(
                 "Customer Service is currently unavailable"
         );
     }
 
     @Override
-    public ResponseEntity<Boolean> checkCustomerExist(Long customerId) {
+    public ResponseEntity<Boolean> checkCustomerExist(Long customerId, String correlationId) {
         throw new ServiceUnavailableException(
                 "Customer Service is currently unavailable"
         );

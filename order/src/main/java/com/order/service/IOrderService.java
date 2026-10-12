@@ -6,7 +6,6 @@ import com.order.dto.CartCheckOutRequest;
 import com.order.dto.OrderResponseDto;
 import com.order.entity.enums.OrderStatus;
 import org.commerceflow.dto.payment.PaymentResponseDto;
-import org.commerceflow.enums.payment.PaymentStatus;
 import org.springframework.data.domain.Page;
 
 public interface IOrderService {
@@ -15,18 +14,20 @@ public interface IOrderService {
     /**
      *
      * @param id
+     * @param correlationId
      * @return : it returns the order given by id
      */
-    OrderResponseDto getOrderById(Long id);
+    OrderResponseDto getOrderById(Long id,String correlationId);
 
     /**
      *
      * @param customerId
+     * @param correlationId
      * @param page
      * @param size
      * @return : it returns the list of orders of given customerId
      */
-    Page<OrderResponseDto> getOrdersByCustomerId(Long customerId, int page, int size);
+    Page<OrderResponseDto> getOrdersByCustomerId(Long customerId,String correlationId, int page, int size);
     /**
      *
      * @param cartCheckOutRequest
@@ -38,29 +39,34 @@ public interface IOrderService {
     /**
      *
      * @param idempotencyKey
+     * @param correlationId
      * @param buyNowRequest
+     * @return
      */
-    void createOrderFromBuyNow(String idempotencyKey,BuyNowRequest buyNowRequest);
+    OrderResponseDto createOrderFromBuyNow(String idempotencyKey,String correlationId,BuyNowRequest buyNowRequest);
 
     /**
      *
      * @param orderId
      * @param paymentResponseDto
      * @param idempotencyKey
+     * @param correlationId
      * @return - it return orderResponseDto
      */
-    OrderResponseDto makeOrderConfirmOrCancel(Long orderId, PaymentResponseDto paymentResponseDto, String idempotencyKey);
+    OrderResponseDto makeOrderConfirmOrCancel(Long orderId, PaymentResponseDto paymentResponseDto, String idempotencyKey,String correlationId);
     /**
      *
      * @param orderId
      * @param orderStatus
+     * @param correlationId
      */
-    void makeOrderTransition(Long orderId, OrderStatus orderStatus);
+    void makeOrderTransition(Long orderId, OrderStatus orderStatus,String correlationId);
 
     /**
      *
      * @param orderId
+     * @param correlationId
      * @return
      */
-    Boolean checkOrder(Long orderId);
+    Boolean checkOrder(Long orderId,String correlationId);
 }

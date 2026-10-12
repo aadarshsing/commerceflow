@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class CatalogFallBack implements CatalogFeignClient {
     @Override
-    public ResponseEntity<ProductResponseDto> getProductById(Long id) {
+    public ResponseEntity<ProductResponseDto> getProductById(Long id, String correlationId) {
         throw new ServiceUnavailableException(
                 "Catalog Service is currently unavailable"
         );

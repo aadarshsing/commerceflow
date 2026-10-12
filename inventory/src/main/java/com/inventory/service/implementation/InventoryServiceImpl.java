@@ -50,7 +50,7 @@ public class InventoryServiceImpl implements IInventoryService {
                     inventory.get().getId(),
                     correlationId
             );
-            throw new DuplicateResourceException("Inventory already exist for given product \n" +
+            throw new DuplicateResourceException("Inventory already exist for given product " +
                     "you can add stock");
         }
 //        ProductResponseDto productResponseDto = productFeignClient.getProductById(inventoryDto.productId()).getBody();
@@ -320,7 +320,7 @@ public class InventoryServiceImpl implements IInventoryService {
                         );
 
                         throw new DuplicateResourceException(
-                                "Inventory already exist for given product \n"
+                                "Inventory already exist for given product"
                                         + "you can add stock"
                         );
                     }
