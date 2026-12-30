@@ -1,4 +1,4 @@
-package com.payment.entity.enums.payment;
+package com.payment.entity.enums;
 
 public enum PaymentMethod {
     CARD,

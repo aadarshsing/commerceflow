@@ -29,8 +29,8 @@ spring:
       client:
         config:
           inventory:
-            connectTimeout: 500
-            readTimeout: 1500
+            connectTimeout: 1000
+            readTimeout: 2000
 management:
   endpoints:
     web:

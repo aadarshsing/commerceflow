@@ -27,11 +27,11 @@ spring:
       client:
         config:
           inventory:
-            connectTimeout: 500
-            readTimeout: 1000
+            connectTimeout: 1000
+            readTimeout: 4000
           catalog:
-            connectTimeout: 500
-            readTimeout: 1500
+            connectTimeout: 1000
+            readTimeout: 4000
 
 management:
   endpoints:
@@ -64,5 +64,5 @@ resilience4j:
   timelimiter:
     configs:
       default:
-        timeoutDuration: 1s
+        timeoutDuration: 5s
         cancelRunningFuture: true

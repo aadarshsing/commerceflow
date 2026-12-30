@@ -5,12 +5,14 @@ import com.order.dto.CartCheckOutRequest;
 import com.order.dto.BuyNowRequest;
 import com.order.dto.OrderResponseDto;
 import com.order.dto.ResponseDto;
+import com.order.dto.events.PaymentSucceededEvent;
 import com.order.entity.Order;
 import com.order.entity.OrderAddress;
 import com.order.entity.OrderItem;
 import com.order.entity.enums.*;
 import com.order.exception.ResourceNotActiveException;
 import com.order.exception.ResourceNotFoundException;
+import com.order.exception.ServiceUnavailableException;
 import com.order.mapper.AddressMapper;
 import com.order.mapper.OrderMapper;
 import com.order.repository.OrderRepository;
@@ -23,6 +25,7 @@ import org.commerceflow.dto.catalog.ProductResponseDto;
 import org.commerceflow.dto.customer.AddressResponseDto;
 import org.commerceflow.dto.inventory.UpdateInventoryDto;
 import org.commerceflow.dto.notification.CreateNotificationDto;
+import org.commerceflow.dto.notification.event.NotificationEvent;
 import org.commerceflow.dto.payment.PaymentResponseDto;
 import org.commerceflow.dto.shipment.CreateShipmentDto;
 import org.commerceflow.enums.cart.CartStatus;
@@ -31,6 +34,7 @@ import org.commerceflow.enums.notification.NotificationType;
 import org.commerceflow.enums.payment.PaymentStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -42,6 +46,9 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.support.MessageBuilder;
 
 
 @Service
@@ -57,6 +64,7 @@ public class OrderServiceImpl implements IOrderService {
     private final PaymentFeignClient paymentFeignClient;
     private final NotificationFeignClient notificationFeignClient;
     private final ShipmentFeignClient shipmentFeignClient;
+    private final StreamBridge streamBridge;
 
 
     @Override
@@ -271,18 +279,37 @@ public class OrderServiceImpl implements IOrderService {
                 order.getId(),
                 order.getTotalAmount());
 
-        notificationFeignClient.createNotification(
-                new CreateNotificationDto(
-                        cartCheckOutRequest.customerId(),
-                        NotificationType.ORDER_CREATED,
-                        "POP UP",
-                        "Order",
-                        "Order is Created Successfully",
-                        order.getId().toString()
-                ));
-        logger.debug("ORDER_CREATED notification sent. correlationId={}, orderId={}",
-                correlationId,
-                order.getId());
+        try {
+            logger.info("Sending event for notification for order created. correlationId={}, orderId={}, ",correlationId,order.getId());
+            NotificationEvent notificationEvent = new NotificationEvent(
+                    cartCheckOutRequest.customerId(),
+                    NotificationType.ORDER_CREATED,
+                          "POP UP",
+                           "Order",
+                          "Order is Created Successfully",
+                           order.getId().toString()
+
+            );
+
+            var result = sendCommunication(notificationEvent,correlationId, order.getId());
+
+            logger.debug("IS ORDER_CREATED notification sent successfully ?. result={}",
+                    result);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+//        notificationFeignClient.createNotification(
+//                new CreateNotificationDto(
+//                        cartCheckOutRequest.customerId(),
+//                        NotificationType.ORDER_CREATED,
+//                        "POP UP",
+//                        "Order",
+//                        "Order is Created Successfully",
+//                        order.getId().toString()
+//                ));
+//        logger.debug("ORDER_CREATED notification sent. correlationId={}, orderId={}",
+//                correlationId,
+//                order.getId());
 
         //After Order Saved Process
         List<CartItemResponseDto> reservedItems = new ArrayList<>();
@@ -314,6 +341,10 @@ public class OrderServiceImpl implements IOrderService {
                         product.id(),
                         cartItem.getQuantity());
             }
+            logger.info("Deleting cart items for customerId: {} with correlationId: {}",
+                    cartCheckOutRequest.customerId(), correlationId);
+
+            cartFeignClient.deleteCartItems(cartCheckOutRequest.customerId(), correlationId);
         } catch (Exception e) {
             logger.error("Inventory reservation failed. correlationId={}, orderId={}, error={}",
                     correlationId,
@@ -344,15 +375,32 @@ public class OrderServiceImpl implements IOrderService {
                     order.getId());
             throw new RuntimeException(e);
         }
-        notificationFeignClient.createNotification(
-                new CreateNotificationDto(
-                        order.getCustomerId(),
-                        NotificationType.PAYMENT_PENDING,
-                        "POP UP",
-                        "Payment",
-                        "Payment Pending",
-                        order.getId().toString()
-                ));
+//        notificationFeignClient.createNotification(
+//                new CreateNotificationDto(
+//                        order.getCustomerId(),
+//                        NotificationType.PAYMENT_PENDING,
+//                        "POP UP",
+//                        "Payment",
+//                        "Payment Pending",
+//                        order.getId().toString()
+//                ));
+        try {
+            logger.info("Sending event for notification for Payment Pending. correlationId={}, orderId={}, ",correlationId,order.getId());
+            NotificationEvent notificationEvent = new NotificationEvent(
+                    order.getCustomerId(),
+                    NotificationType.PAYMENT_PENDING,
+                    "POP UP",
+                    "Payment",
+                    "Payment Pending",
+                    order.getId().toString()
+
+            );
+            var result = sendCommunication(notificationEvent,correlationId, order.getId());
+            logger.debug("IS PAYMENT_PENDING notification sent successfully ?. result={}",
+                    result);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
 
         logger.info("Order creation completed successfully. correlationId={}, orderId={}, orderStatus={}",
                 correlationId,
@@ -646,6 +694,7 @@ public class OrderServiceImpl implements IOrderService {
         return OrderMapper.orderToOrderResponseDtoMapper(order);
     }
 
+    @Deprecated
     @Override
     public OrderResponseDto makeOrderConfirmOrCancel(Long orderId, PaymentResponseDto paymentResponseDto, String idempotencyKey, String correlationId) {
 
@@ -679,7 +728,7 @@ public class OrderServiceImpl implements IOrderService {
                 paymentFeignClient.createRefundPayment(
                         paymentResponseDto.paymentId(),
                         paymentResponseDto.orderId(),
-                        refundPaymentIdempotencyKey);
+                        refundPaymentIdempotencyKey,correlationId);
             }
 
             throw new ResourceNotFoundException("Order","orderId",orderId.toString());
@@ -714,7 +763,7 @@ public class OrderServiceImpl implements IOrderService {
                 paymentFeignClient.createRefundPayment(
                         paymentResponseDto.paymentId(),
                         paymentResponseDto.orderId(),
-                        refundPaymentIdempotencyKey);
+                        refundPaymentIdempotencyKey,correlationId);
             }
 
 
@@ -784,13 +833,12 @@ public class OrderServiceImpl implements IOrderService {
 
             String shipmentIdempotencyKey = "SHIPMENT_ORDER_" + order.getId();
             ResponseDto responseDto = shipmentFeignClient.createShipment(
-                    shipmentIdempotencyKey,
+                    shipmentIdempotencyKey,correlationId,
                     new CreateShipmentDto(
                             order.getId(),
                             order.getCustomerId(),
                             AddressMapper.orderAddressToAddressResponseDtoMapper(order.getShippingAddress())
-                    )
-            ).getBody();
+                    )).getBody();
 
             logger.info("Shipment creation response received. correlationId={}, orderId={}, statusCode={}",
                     correlationId,
@@ -810,7 +858,20 @@ public class OrderServiceImpl implements IOrderService {
             else{
                 throw new RuntimeException("Shipment cannot be created");
             }
-        } catch (Exception e) {
+        }
+        catch (ServiceUnavailableException exception){
+            logger.error("Shipment service is down. Create Shipment if not created with CreateShipmentDto={}, shipmentIdempotencyKey={}, correlationId={}, error={}",
+                    new CreateShipmentDto(
+                            order.getId(),
+                            order.getCustomerId(),
+                            AddressMapper.orderAddressToAddressResponseDtoMapper(order.getShippingAddress())
+                    ),
+                    "SHIPMENT_ORDER_" + order.getId(),
+                    correlationId,
+                    exception.getMessage());
+            return OrderMapper.orderToOrderResponseDtoMapper(order);
+        }
+        catch (Exception e) {
 
             logger.error("Order processing failed. correlationId={}, orderId={}, error={}",
                     correlationId,
@@ -833,7 +894,7 @@ public class OrderServiceImpl implements IOrderService {
             paymentFeignClient.createRefundPayment(
                     paymentResponseDto.paymentId(),
                     paymentResponseDto.orderId(),
-                    refundPaymentIdempotencyKey);
+                    refundPaymentIdempotencyKey,correlationId);
 
             logger.info("Payment refund initiated successfully. correlationId={}, orderId={}, paymentId={}",
                     correlationId,
@@ -963,6 +1024,74 @@ public class OrderServiceImpl implements IOrderService {
 
         order.setOrderStatus(orderStatus);
         orderRepository.save(order);
+        try {
+            if(orderStatus.equals(OrderStatus.CANCELLED)){
+                logger.warn("Order marked as CANCELLED. correlationId={}, orderId={}",
+                        correlationId,
+                        order.getId());
+                Optional<PaymentResponseDto> paymentResponseDto = paymentFeignClient.getPaymentByOrder(orderId,correlationId)
+                        .getBody().stream()
+                        .filter(
+                                paymentResponseDto1 -> paymentResponseDto1.status().equals(PaymentStatus.SUCCESS)
+                        ).findFirst();
+                if (paymentResponseDto.isPresent()) {
+                    logger.info("Initiating payment refund. correlationId={}, orderId={}, paymentId={}",
+                            correlationId,
+                            order.getId(),
+                            paymentResponseDto.get().paymentId());
+
+                    String refundPaymentIdempotencyKey =
+                            "PAYMENT_ORDER_" + order.getId() + "_REFUND_" + paymentResponseDto.get().paymentId();
+                    paymentFeignClient.createRefundPayment(
+                            paymentResponseDto.get().paymentId(),
+                            paymentResponseDto.get().orderId(),
+                            refundPaymentIdempotencyKey, correlationId);
+
+                    logger.info("Payment refund initiated successfully. correlationId={}, orderId={}, paymentId={}",
+                            correlationId,
+                            order.getId(),
+                            paymentResponseDto.get().paymentId());
+
+                    logger.debug("Sending ORDER_CANCELLED notification. correlationId={}, orderId={}",
+                            correlationId,
+                            order.getId());
+                    notificationFeignClient.createNotification(
+                            new CreateNotificationDto(
+                                    order.getCustomerId(),
+                                    NotificationType.ORDER_CANCELLED,
+                                    "POP UP",
+                                    "Order",
+                                    "Order Cancelled ",
+                                    order.getId().toString()
+                            ));
+                    for (OrderItem orderItem : order.getOrderItems()) {
+
+                        logger.info("Releasing reserved inventory after shipment failure. correlationId={}, orderId={}, productId={}, quantity={}",
+                                correlationId,
+                                order.getId(),
+                                orderItem.getProductId(),
+                                orderItem.getQuantity());
+                        String inventoryReserveKey =
+                                "RELEASE_ORDER_" + order.getId() + "_PRODUCT_" + orderItem.getProductId();
+                        inventoryFeignClient.updateStock(
+                                orderItem.getProductId(),
+                                inventoryReserveKey, correlationId,
+                                Boolean.TRUE, new UpdateInventoryDto(
+                                        orderItem.getQuantity(),
+                                        InventoryOperation.RELEASE,
+                                        order.getId()
+                                )
+                        );
+                    }
+
+
+                }
+            }
+        } catch (Exception e) {
+            order.setOrderStatus(orderStatus);
+            orderRepository.save(order);
+            throw new RuntimeException(e);
+        }
 
         logger.info("CorrelationId: {} - Order status updated successfully for orderId: {} from {} to {}",
                 correlationId, orderId, currentOrderStatus, orderStatus);
@@ -972,6 +1101,276 @@ public class OrderServiceImpl implements IOrderService {
         logger.info("CorrelationId: {} - Order status transition completed for orderId: {}",
                 correlationId, orderId);
     }
+
+    @Override
+    public void confirmOrder(PaymentSucceededEvent paymentSucceededEvent) {
+
+        Optional<Order> checkForIdempotent = orderRepository.findByIdempotencyKey(paymentSucceededEvent.idempotencyKey());
+        if(checkForIdempotent.isPresent()){
+
+            OrderResponseDto orderResponseDto=  OrderMapper.orderToOrderResponseDtoMapper(checkForIdempotent.get());
+            logger.info("Order is already available with Given idempotencyKey . correlationId={}, orderId={}, idempotencyKey={}",
+                    paymentSucceededEvent.correlationId(),
+                    checkForIdempotent.get().getId(),
+                    paymentSucceededEvent.idempotencyKey());
+
+            logger.info("OrderResponseDto: {}",orderResponseDto);
+            return ;
+        }
+        Optional<Order> chekOrder = orderRepository.findById(paymentSucceededEvent.orderId());
+        if(chekOrder.isEmpty()){
+            logger.info("Order is not available with Given orderId. correlationId={}, orderId={}",
+                    paymentSucceededEvent.correlationId(),
+                    paymentSucceededEvent.orderId());
+            
+
+                String refundPaymentIdempotencyKey =
+                        "PAYMENT_ORDER_" + paymentSucceededEvent.orderId() + "_REFUND_" + paymentSucceededEvent.paymentId();
+                
+                logger.info("Initiating payment refund. correlationId={}, orderId={}, paymentId={},idempotencyKey={}",
+                        paymentSucceededEvent.correlationId(),
+                        paymentSucceededEvent.orderId(),
+                        paymentSucceededEvent.paymentId(),
+                        refundPaymentIdempotencyKey);
+                paymentFeignClient.createRefundPayment(
+                        paymentSucceededEvent.paymentId(),
+                        paymentSucceededEvent.orderId(),
+                        refundPaymentIdempotencyKey,paymentSucceededEvent.correlationId());
+
+            throw new ResourceNotFoundException("Order","orderId",paymentSucceededEvent.orderId().toString());
+        }
+        Order order = chekOrder.get();
+        order.setIdempotencyKey(paymentSucceededEvent.idempotencyKey());
+
+        if(!order.getTotalAmount().equals(paymentSucceededEvent.amount())){
+
+            logger.error("Order processing failed. correlationId={}, orderId={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId());
+            // cancel order and initiate refund
+            logger.info("Inside OrderService: Initiating payment refund if success.correlationId={}, orderId={}, paymentId={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId(),
+                    paymentSucceededEvent.paymentId());
+
+
+                String refundPaymentIdempotencyKey =
+                        "PAYMENT_ORDER_" + paymentSucceededEvent.orderId() + "_REFUND_" + paymentSucceededEvent.paymentId();
+                logger.info("Inside OrderService: Initiating payment refund. correlationId={}, orderId={}, paymentId={},idempotencyKey={}",
+                        paymentSucceededEvent.correlationId(),
+                        paymentSucceededEvent.orderId(),
+                        paymentSucceededEvent.paymentId(),
+                        refundPaymentIdempotencyKey);
+
+                paymentFeignClient.createRefundPayment(
+                        paymentSucceededEvent.paymentId(),
+                        paymentSucceededEvent.orderId(),
+                        refundPaymentIdempotencyKey,paymentSucceededEvent.correlationId());
+
+
+            for(OrderItem orderItem:order.getOrderItems()){
+
+                logger.info("Releasing reserved inventory after payment failure. correlationId={}, orderId={}, productId={}, quantity={}",
+                        paymentSucceededEvent.correlationId(),
+                        order.getId(),
+                        orderItem.getProductId(),
+                        orderItem.getQuantity());
+                String inventoryReserveKey =
+                        "RELEASE_ORDER_" + order.getId() + "_PRODUCT_" + orderItem.getProductId();
+                inventoryFeignClient.updateStock(
+                        orderItem.getProductId(),
+                        inventoryReserveKey,paymentSucceededEvent.correlationId(),
+                        Boolean.TRUE, new UpdateInventoryDto(
+                                orderItem.getQuantity(),
+                                InventoryOperation.RELEASE,
+                                order.getId()
+                        ));
+            }
+            order.setOrderStatus(OrderStatus.CANCELLED);
+            orderRepository.save(order);
+            logger.error("ORDER_CANCELLED. correlationId={}, orderId={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId());
+            logger.debug("Sending ORDER_CANCELLED notification. correlationId={}, orderId={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId());
+
+            try {
+                logger.info("Sending event for notification for order created. correlationId={}, orderId={}, ",paymentSucceededEvent.correlationId(),order.getId());
+                NotificationEvent notificationEvent = new NotificationEvent(
+                        paymentSucceededEvent.customerId(),
+                        NotificationType.ORDER_CANCELLED,
+                        "POP UP",
+                        "Order",
+                        "Order Cancelled",
+                        order.getId().toString()
+
+                );
+                var result = sendCommunication(notificationEvent,paymentSucceededEvent.correlationId(), order.getId());
+
+                logger.debug("IS ORDER_CREATED notification sent successfully ?. result={}",
+                        result);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+
+            return ;
+
+
+        }
+
+        order.setOrderStatus(OrderStatus.CONFIRMED);
+        orderRepository.save(order);
+
+        try {
+            logger.info("Sending event for notification for order created. correlationId={}, orderId={}, ",paymentSucceededEvent.correlationId(),order.getId());
+            NotificationEvent notificationEvent = new NotificationEvent(
+                    paymentSucceededEvent.customerId(),
+                    NotificationType.ORDER_CONFIRMED,
+                    "POP UP",
+                    "Order",
+                    "Order is Confirmed Successfully",
+                    order.getId().toString()
+
+            );
+            var result = sendCommunication(notificationEvent,paymentSucceededEvent.correlationId(), order.getId());
+
+            logger.debug("IS ORDER_CREATED notification sent successfully ?. result={}",
+                    result);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+
+        logger.debug("ORDER_CONFIRMED notification sent. correlationId={}, orderId={}",
+                paymentSucceededEvent.correlationId(),
+                order.getId());
+
+        try {
+            logger.info("Creating shipment. correlationId={}, orderId={}, customerId={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId(),
+                    order.getCustomerId());
+
+            String shipmentIdempotencyKey = "SHIPMENT_ORDER_" + order.getId();
+            ResponseDto responseDto = shipmentFeignClient.createShipment(
+                    shipmentIdempotencyKey,paymentSucceededEvent.correlationId(),
+                    new CreateShipmentDto(
+                            order.getId(),
+                            order.getCustomerId(),
+                            AddressMapper.orderAddressToAddressResponseDtoMapper(order.getShippingAddress())
+                    )).getBody();
+
+            logger.info("Shipment creation response received. correlationId={}, orderId={}, statusCode={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId(),
+                    responseDto != null ? responseDto.statusCode() : null);
+            if (responseDto == null) {
+                throw new RuntimeException("Payment response is null");
+            }
+
+            if (HttpStatus.CREATED.toString().equals(responseDto.statusCode())) {
+                cartFeignClient.deleteCartItems(order.getCustomerId(),paymentSucceededEvent.correlationId());
+                logger.info("Cart cleared after successful order confirmation. correlationId={}, customerId={}, orderId={}",
+                        paymentSucceededEvent.correlationId(),
+                        order.getCustomerId(),
+                        order.getId());
+            }
+            else{
+                throw new RuntimeException("Shipment cannot be created");
+            }
+        }
+        catch (ServiceUnavailableException exception){
+            logger.error("Shipment service is down. Create Shipment if not created with CreateShipmentDto={}, shipmentIdempotencyKey={}, correlationId={}, error={}",
+                    new CreateShipmentDto(
+                            order.getId(),
+                            order.getCustomerId(),
+                            AddressMapper.orderAddressToAddressResponseDtoMapper(order.getShippingAddress())
+                    ),
+                    "SHIPMENT_ORDER_" + order.getId(),
+                    paymentSucceededEvent.correlationId(),
+                    exception.getMessage());}
+        catch (Exception e) {
+
+            logger.error("Order processing failed. correlationId={}, orderId={}, error={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId(),
+                    e.getMessage(),
+                    e);
+            order.setOrderStatus(OrderStatus.CANCELLED);
+            orderRepository.save(order);
+            logger.warn("Order marked as CANCELLED. correlationId={}, orderId={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId());
+
+            logger.info("Initiating payment refund. correlationId={}, orderId={}, paymentId={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId(),
+                    paymentSucceededEvent.paymentId());
+
+            String refundPaymentIdempotencyKey =
+                    "PAYMENT_ORDER_" + order.getId() + "_REFUND_" + paymentSucceededEvent.paymentId();
+            paymentFeignClient.createRefundPayment(
+                    paymentSucceededEvent.paymentId(),
+                    paymentSucceededEvent.orderId(),
+                    refundPaymentIdempotencyKey,paymentSucceededEvent.correlationId());
+
+            logger.info("Payment refund initiated successfully. correlationId={}, orderId={}, paymentId={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId(),
+                    paymentSucceededEvent.paymentId());
+
+            logger.debug("Sending ORDER_CANCELLED notification. correlationId={}, orderId={}",
+                    paymentSucceededEvent.correlationId(),
+                    order.getId());
+            try {
+                logger.info("Sending event for notification for order created. correlationId={}, orderId={}, ",paymentSucceededEvent.correlationId(),order.getId());
+                NotificationEvent notificationEvent = new NotificationEvent(
+                        paymentSucceededEvent.customerId(),
+                        NotificationType.ORDER_CANCELLED,
+                        "POP UP",
+                        "Order",
+                        "Order is Cancelled",
+                        order.getId().toString()
+
+                );
+                var result = sendCommunication(notificationEvent,paymentSucceededEvent.correlationId(), order.getId());
+
+                logger.debug("IS ORDER_CREATED notification sent successfully ?. result={}",
+                        result);
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
+            }
+            for(OrderItem orderItem:order.getOrderItems()){
+
+                logger.info("Releasing reserved inventory after shipment failure. correlationId={}, orderId={}, productId={}, quantity={}",
+                        paymentSucceededEvent.correlationId(),
+                        order.getId(),
+                        orderItem.getProductId(),
+                        orderItem.getQuantity());
+                String inventoryReserveKey =
+                        "RELEASE_ORDER_" + order.getId() + "_PRODUCT_" + orderItem.getProductId();
+                inventoryFeignClient.updateStock(
+                        orderItem.getProductId(),
+                        inventoryReserveKey,paymentSucceededEvent.correlationId(),
+                        Boolean.TRUE, new UpdateInventoryDto(
+                                orderItem.getQuantity(),
+                                InventoryOperation.RELEASE,
+                                order.getId()
+                        ));
+            }
+            throw new RuntimeException(
+                    "Unable to process order, order creation deleted and inventory is released and if money if deducted it will be refunded within 24 hours",
+                    e
+            );
+        }
+
+        logger.info("Order confirmation completed successfully. correlationId={}, orderId={}, orderStatus={}",
+                paymentSucceededEvent.correlationId(),
+                order.getId(),
+                order.getOrderStatus());
+        
+    }
+
     private void sendOrderNotification(Order order, OrderStatus orderStatus) {
 
         logger.info(
@@ -1051,5 +1450,21 @@ public class OrderServiceImpl implements IOrderService {
 
             return Boolean.FALSE;
         }
+    }
+    private  boolean sendCommunication(NotificationEvent event, String correlationId, Long orderId){
+
+        logger.debug("ORDER_CREATED notification sending. correlationId={}, orderId={}",
+                correlationId,
+                orderId);
+        Message<NotificationEvent> message =
+                MessageBuilder
+                        .withPayload(event)
+                        .setHeader(
+                                KafkaHeaders.KEY,
+                                orderId.toString()
+                        )
+                        .build();
+        return streamBridge.send("notification-out-0",message);
+
     }
 }

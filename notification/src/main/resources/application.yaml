@@ -4,6 +4,33 @@ server:
 spring:
   application:
     name: notification
+
+  cloud:
+    function:
+      definition: notification;paymentSuccess;paymentFailed
+    stream:
+      bindings:
+        notification-in-0:
+          destination: notification.exchange
+          group: ${spring.application.name}
+          content-type: application/json
+
+        paymentSuccess-in-0:
+          destination: payment.events
+          group: ${spring.application.name}
+          content-type: application/json
+
+        paymentFailed-in-0:
+          destination: payment.events
+          group: ${spring.application.name}
+          content-type: application/json
+
+      kafka:
+        binder:
+          brokers:
+            - localhost:9092
+
+
   datasource:
     url: jdbc:mysql://localhost:3307/notificationDb
     username: root

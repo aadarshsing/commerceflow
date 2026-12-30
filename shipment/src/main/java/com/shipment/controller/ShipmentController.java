@@ -28,30 +28,32 @@ public class ShipmentController {
     public ResponseEntity<ResponseDto> createShipment(
             @NotBlank(message = "shipmentIdempotencyKey cannot be null, empty or blank")
             @RequestParam String shipmentIdempotencyKey,
+            @RequestHeader("commerceflow-correlation-id") String correlationId,
             @Valid @RequestBody CreateShipmentDto createShipmentDto){
-        ResponseDto responseDto = ishipmentService.createShipment(createShipmentDto,shipmentIdempotencyKey);
+        ResponseDto responseDto = ishipmentService.createShipment(createShipmentDto,shipmentIdempotencyKey,correlationId);
         return ResponseEntity.status(HttpStatus.CREATED).body(responseDto);
     }
     @GetMapping("/shipments/{shipmentId}")
     public ResponseEntity<ShipmentResponseDto> getShipment(
             @NotNull(message = "shipment id cannot be null")
-            @PathVariable Long shipmentId){
+            @PathVariable Long shipmentId,@RequestHeader("commerceflow-correlation-id") String correlationId){
 
-        ShipmentResponseDto shipmentResponseDto = ishipmentService.getShipment(shipmentId);
+        ShipmentResponseDto shipmentResponseDto = ishipmentService.getShipment(shipmentId,correlationId);
         return ResponseEntity.ok(shipmentResponseDto);
     }
     @GetMapping("/customers/{customerId}/shipments")
     public ResponseEntity<ShipmentResponseDto> getShipmentByCustomerId(
             @NotNull(message = "customerId cannot be null")
-            @PathVariable Long customerId){
-        ShipmentResponseDto shipmentResponseDto = ishipmentService.getShipmentByCustomer(customerId);
+            @PathVariable Long customerId,@RequestHeader("commerceflow-correlation-id") String correlationId){
+        ShipmentResponseDto shipmentResponseDto = ishipmentService.getShipmentByCustomer(customerId,correlationId);
         return ResponseEntity.ok(shipmentResponseDto);
     }
     @GetMapping("/orders/{orderId}/shipment")
     public ResponseEntity<ShipmentResponseDto> getShipmentByOrderId(
             @NotNull(message = "orderId cannot be null")
-            @PathVariable Long orderId){
-        ShipmentResponseDto shipmentResponseDto = ishipmentService.getShipmentByOrder(orderId);
+            @PathVariable Long orderId,
+            @RequestHeader("commerceflow-correlation-id") String correlationId){
+        ShipmentResponseDto shipmentResponseDto = ishipmentService.getShipmentByOrder(orderId,correlationId);
         return ResponseEntity.ok(shipmentResponseDto);
     }
 

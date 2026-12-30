@@ -4,6 +4,7 @@ package com.order.service;
 import com.order.dto.BuyNowRequest;
 import com.order.dto.CartCheckOutRequest;
 import com.order.dto.OrderResponseDto;
+import com.order.dto.events.PaymentSucceededEvent;
 import com.order.entity.enums.OrderStatus;
 import org.commerceflow.dto.payment.PaymentResponseDto;
 import org.springframework.data.domain.Page;
@@ -60,7 +61,14 @@ public interface IOrderService {
      * @param orderStatus
      * @param correlationId
      */
+
     void makeOrderTransition(Long orderId, OrderStatus orderStatus,String correlationId);
+
+    /**
+     *
+     * @param paymentSucceededEvent
+     */
+    void confirmOrder(PaymentSucceededEvent paymentSucceededEvent);
 
     /**
      *
@@ -69,4 +77,6 @@ public interface IOrderService {
      * @return
      */
     Boolean checkOrder(Long orderId,String correlationId);
+
+
 }

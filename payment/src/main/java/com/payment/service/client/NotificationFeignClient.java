@@ -2,6 +2,7 @@ package com.payment.service.client;
 
 
 import com.payment.dto.ResponseDto;
+import com.payment.service.client.fallback.NotificationFallBack;
 import jakarta.validation.Valid;
 import org.commerceflow.dto.notification.CreateNotificationDto;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -9,7 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
-@FeignClient(name = "notification")
+@FeignClient(name = "notification",fallback = NotificationFallBack.class)
 public interface NotificationFeignClient {
 
     @PostMapping("api/notifications")

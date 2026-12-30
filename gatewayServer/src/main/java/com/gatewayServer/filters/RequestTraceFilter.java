@@ -33,7 +33,7 @@ public class RequestTraceFilter implements GlobalFilter {
         else{
             String correlationID = generateCorrelationId();
             exchange = filterUtility.setCorrelationId(exchange,correlationID);
-            logger.debug("commerceFlow-correlation-id genrated in RequestTraceFilter : {}"
+            logger.debug("commerceFlow-correlation-id generated in RequestTraceFilter : {}"
                     , correlationID
             );
         }

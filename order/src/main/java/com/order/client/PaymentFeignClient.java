@@ -1,7 +1,6 @@
 package com.order.client;
 
 
-import com.order.config.feign.FeignRetryConfig;
 import com.order.config.feign.PaymentRetryConfig;
 import com.order.dto.ResponseDto;
 import com.order.client.fallback.PaymentFallBack;
@@ -25,6 +24,7 @@ public interface PaymentFeignClient {
             @NotNull(message = "paymentIdempotencyKey cannot be null")
             @RequestParam
             String paymentIdempotencyKey,
+            @RequestHeader("commerceflow-correlation-id") String correlationId,
             @RequestBody CreatePaymentDto createPaymentDto);
 
     @PostMapping("api/payments/{paymentId}/{orderId}/refund")
@@ -34,5 +34,10 @@ public interface PaymentFeignClient {
             @NotNull(message = "orderId cannot be null")
             @PathVariable Long orderId,
             @NotBlank(message = "refundPaymentIdempotencyKey cannot be blank empty or null")
-            @RequestParam String refundPaymentIdempotencyKey);
+            @RequestParam String refundPaymentIdempotencyKey,
+            @RequestHeader("commerceflow-correlation-id") String correlationId);
+    @GetMapping("api/orders/{orderId}/payments")
+    ResponseEntity<List<PaymentResponseDto>> getPaymentByOrder(
+            @NotNull(message = "order id cannot be null")
+            @PathVariable Long orderId,@RequestHeader("commerceflow-correlation-id") String correlationId);
 }

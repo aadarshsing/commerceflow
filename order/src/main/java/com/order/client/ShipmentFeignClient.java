@@ -10,16 +10,18 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @FeignClient(name = "shipment"
         ,configuration = FeignRetryConfig.class
-        ,fallback = ShipmentFallBack.class)
+        ,fallbackFactory = ShipmentFallBack.class)
 public interface ShipmentFeignClient {
 
     @PostMapping("api/shipments")
-    public ResponseEntity<ResponseDto> createShipment(
+    ResponseEntity<ResponseDto> createShipment(
             @NotBlank(message = "shipmentIdempotencyKey cannot be null, empty or blank")
             @RequestParam String shipmentIdempotencyKey,
+            @RequestHeader("commerceflow-correlation-id") String correlationId,
             @Valid @RequestBody CreateShipmentDto createShipmentDto);
 }

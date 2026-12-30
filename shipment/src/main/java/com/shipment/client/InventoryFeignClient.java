@@ -1,8 +1,8 @@
-package com.shipment.service.client;
+package com.shipment.client;
 
+import com.shipment.client.fallback.InventoryFallBack;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.commerceflow.dto.inventory.InventoryResponseDto;
@@ -11,8 +11,12 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-@FeignClient(name = "inventory")
+@FeignClient(
+        name = "inventory",
+        fallback = InventoryFallBack.class
+)
 public interface InventoryFeignClient {
+
     @PutMapping("api/inventories/{productId}/stock")
     ResponseEntity<InventoryResponseDto> updateStock(
             @NotNull(message = "productId cannot be null")

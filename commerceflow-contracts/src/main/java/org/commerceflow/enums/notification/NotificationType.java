@@ -3,6 +3,7 @@ package org.commerceflow.enums.notification;
 public enum NotificationType {
     ORDER_CREATED,
     PAYMENT_PENDING,
+    PAYMENT_PROCESSING,
     PAYMENT_SUCCESS,
     PAYMENT_FAILED,
     PAYMENT_REFUND,

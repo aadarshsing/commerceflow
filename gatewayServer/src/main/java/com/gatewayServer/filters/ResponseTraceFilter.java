@@ -25,6 +25,6 @@ public class ResponseTraceFilter {
                     String correlationId = filterUtility.getCorrelationId(httpHeaders);
                     logger.debug("Updated the correlation id to the outbound header: {}", correlationId);
                     exchange.getResponse().getHeaders().add(FilterUtility.CORRELATION_ID, correlationId);
-                }));
+        }));
     }
 }

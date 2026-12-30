@@ -16,6 +16,7 @@ spring:
   sql:
     init:
       mode: always
+
   cloud:
     openfeign:
       httpclient:
@@ -28,32 +29,76 @@ spring:
       client:
         config:
           cart:
-            connectTimeout: 500
-            readTimeout: 1000
+            connectTimeout: 1500
+            readTimeout: 4000
 
           catalog:
-            connectTimeout: 500
-            readTimeout: 1000
+            connectTimeout: 1500
+            readTimeout: 4000
 
           customer:
-            connectTimeout: 500
-            readTimeout: 1000
+            connectTimeout: 1500
+            readTimeout: 4000
 
           payment:
-            connectTimeout: 500
-            readTimeout: 1000
+            connectTimeout: 1500
+            readTimeout: 4000
 
           inventory:
-            connectTimeout: 500
-            readTimeout: 1000
+            connectTimeout: 1500
+            readTimeout: 4000
 
           shipment:
-            connectTimeout: 500
-            readTimeout: 1000
+            connectTimeout: 1500
+            readTimeout: 4000
 
           notification:
-            connectTimeout: 500
-            readTimeout: 1000
+            connectTimeout: 1500
+            readTimeout: 4000
+
+    function:
+      definition: orderProcessing
+    stream:
+      bindings:
+          notification-out-0:
+            destination: notification.exchange
+            content-type: application/json
+
+          orderProcessing-in-0:
+            destination: payment.events
+            group: ${spring.application.name}
+            content-type: application/json
+            consumer:
+              concurrency: 3
+              max-attempts: 3
+              back-off-initial-interval: 1000
+              back-off-multiplier: 2
+              back-off-max-interval: 10000
+
+      kafka:
+        binder:
+          brokers:
+            - localhost:9092
+        bindings:
+          notification-out-0:
+            producer:
+              configuration:
+                acks: all
+                enable.idempotence: true
+                delivery.timeout.ms: 120000
+                max.in.flight.requests.per.connection: 5
+
+          orderProcessing-in-0:
+            consumer:
+              enableDlq: true
+              dlqName: payment.events.order-dlt
+              configuration:
+                auto.offset.reset: earliest
+                max.poll.records: 100
+                max.poll.interval.ms: 300000
+                session.timeout.ms: 45000
+                heartbeat.interval.ms: 15000
+
 
 eureka:
   instance:

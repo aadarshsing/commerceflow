@@ -1,8 +1,8 @@
 package com.payment.entity;
 
 
-import com.payment.entity.enums.payment.PaymentMethod;
-import com.payment.entity.enums.payment.PaymentStatus;
+import com.payment.entity.enums.PaymentMethod;
+import com.payment.entity.enums.PaymentStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -45,4 +45,12 @@ public class Payment extends BaseEntity {
             unique = true
     )
     private String transactionReference;
+
+    @Column(unique = true)
+    private String providerOrderReference;
+
+    private String providerName;
+
+    @Column(columnDefinition = "TEXT")
+    private String checkoutUrl;
 }

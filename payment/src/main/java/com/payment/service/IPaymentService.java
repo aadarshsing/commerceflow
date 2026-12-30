@@ -4,8 +4,8 @@ package com.payment.service;
 import com.payment.dto.CreatePaymentDto;
 import com.payment.dto.PaymentResponseDto;
 import com.payment.dto.ResponseDto;
-import com.payment.entity.enums.payment.PaymentMethod;
-import com.payment.entity.enums.payment.PaymentStatus;
+import com.payment.entity.enums.PaymentMethod;
+import com.payment.entity.enums.PaymentStatus;
 import org.springframework.data.domain.Page;
 
 import java.util.List;
@@ -15,9 +15,10 @@ public interface IPaymentService {
     /**
      *
      * @param paymentIdempotencyKey
+     * @param correlationId
      * @param createPaymentDto
      */
-    ResponseDto createPayment(String paymentIdempotencyKey,CreatePaymentDto createPaymentDto);
+    ResponseDto createPayment(String paymentIdempotencyKey,String correlationId,CreatePaymentDto createPaymentDto);
 
     /**
      *
@@ -26,10 +27,11 @@ public interface IPaymentService {
      * @param refundPaymentIdempotencyKey
      * @return
      */
-    ResponseDto createRefundPayment(Long paymentId,Long orderId,String refundPaymentIdempotencyKey);
+    ResponseDto createRefundPayment(Long paymentId,Long orderId,String refundPaymentIdempotencyKey,String correlationId);
     /**
      *
      * @param customerId
+     * @param correlationId
      * @param page
      * @param size
      * @param paymentStatus
@@ -38,6 +40,7 @@ public interface IPaymentService {
      */
     Page<PaymentResponseDto> getPaymentByCustomer(
             Long customerId,
+            String correlationId,
             int page,
             int size,
             PaymentStatus paymentStatus,
@@ -47,30 +50,45 @@ public interface IPaymentService {
     /**
      *
      * @param orderId
+     * @param correlationId
      * @return
      */
-    List<PaymentResponseDto> getPaymentByOrder(Long orderId);
+    List<PaymentResponseDto> getPaymentByOrder(Long orderId,String correlationId);
 
     /**
      *
      * @param id
+     * @param correlationId
      * @return
      */
-    PaymentResponseDto getPaymentById(Long id);
+    PaymentResponseDto getPaymentById(Long id,String correlationId);
 
     /**
      *
      * @param id
+     * @param correlationId
      * @return
      */
-    ResponseDto updatePaymentStatus(Long id,PaymentStatus status);
+    ResponseDto updatePaymentStatus(Long id,PaymentStatus status,String correlationId);
 
     /**
      *
      * @param id
+     * @param correlationId
      * @return
      */
-    ResponseDto cancelPayment(Long id);
+    ResponseDto cancelPayment(Long id,String correlationId);
+
+    /**
+     *
+     * @param orderId
+     * @param paymentResponseDto
+     * @param idempotencyKey
+     * @param correlationId
+     */
+    void callOrderService(Long orderId,
+                          PaymentResponseDto paymentResponseDto,
+                          String idempotencyKey, String correlationId);
 
 
 }

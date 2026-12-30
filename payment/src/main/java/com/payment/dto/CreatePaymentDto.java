@@ -1,6 +1,6 @@
 package com.payment.dto;
 
-import com.payment.entity.enums.payment.PaymentMethod;
+import com.payment.entity.enums.PaymentMethod;
 import jakarta.validation.constraints.NotNull;
 
 public record CreatePaymentDto(

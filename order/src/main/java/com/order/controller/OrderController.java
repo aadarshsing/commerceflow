@@ -54,16 +54,13 @@ public class OrderController {
     }
 
     @PostMapping("/orders/buy-now")
-    public ResponseEntity<ResponseDto> createOrderFromProduct(
+    public ResponseEntity<OrderResponseDto> createOrderFromProduct(
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader("commerceflow-correlation-id") String correlationId,
             @Valid @RequestBody BuyNowRequest buyNowRequest){
 
-        orderService.createOrderFromBuyNow(idempotencyKey, , buyNowRequest);
-        return ResponseEntity.status(HttpStatus.CREATED).body(new ResponseDto(
-                HttpStatus.CREATED.toString(),
-                "Order is created Successfully"
-        ));
+        OrderResponseDto orderResponseDto = orderService.createOrderFromBuyNow(idempotencyKey,correlationId, buyNowRequest);
+        return ResponseEntity.ok(orderResponseDto);
     }
 
     @PostMapping("/orders/{orderId}/confirm-cancel")
@@ -78,14 +75,15 @@ public class OrderController {
             String idempotencyKey,
             @RequestHeader("commerceflow-correlation-id") String correlationId
     ){
-        OrderResponseDto orderResponseDto = orderService.makeOrderConfirmOrCancel(orderId,paymentResponseDto,idempotencyKey, );
+        OrderResponseDto orderResponseDto = orderService.makeOrderConfirmOrCancel(orderId,paymentResponseDto,idempotencyKey,correlationId);
         return ResponseEntity.ok(orderResponseDto);
     }
     @GetMapping("/orders/{id}")
     public ResponseEntity<OrderResponseDto> getOrder(
             @NotNull(message = "orderId cannot be null")
-            @PathVariable Long id,@RequestHeader("commerceflow-correlation-id") String correlationId){
-        OrderResponseDto orderResponseDto = orderService.getOrderById(id, );
+            @PathVariable Long id,
+            @RequestHeader("commerceflow-correlation-id") String correlationId){
+        OrderResponseDto orderResponseDto = orderService.getOrderById(id,correlationId);
         return  ResponseEntity.ok(orderResponseDto);
     }
     @GetMapping("/orders/{orderId}/exist")
@@ -94,7 +92,7 @@ public class OrderController {
             @PathVariable Long orderId,
             @RequestHeader("commerceflow-correlation-id") String correlationId
     ){
-        Boolean isPresent = orderService.checkOrder(orderId, );
+        Boolean isPresent = orderService.checkOrder(orderId,correlationId);
         return ResponseEntity.ok(isPresent);
     }
     @GetMapping("/customers/{customerId}/orders")
@@ -106,14 +104,14 @@ public class OrderController {
             @RequestParam(defaultValue = "10") int size){
 
         Page<OrderResponseDto> list = orderService.getOrdersByCustomerId(
-                customerId, ,
+                customerId,correlationId,
                 page,
                 size);
         return ResponseEntity.ok(list);
 
     }
 
-    @PatchMapping("/orders/{orderId}/status")
+    @PostMapping("/orders/{orderId}/status")
     public ResponseEntity<ResponseDto> updateOrderStatus(
             @NotNull(message = "orderId cannot be null")
             @PathVariable
@@ -122,7 +120,7 @@ public class OrderController {
             @RequestParam
             OrderStatus orderStatus,
             @RequestHeader("commerceflow-correlation-id") String correlationId){
-        orderService.makeOrderTransition(orderId, orderStatus, );
+        orderService.makeOrderTransition(orderId, orderStatus,correlationId);
         return ResponseEntity.status(HttpStatus.OK).body(
                 new ResponseDto(
                         HttpStatus.OK.toString(),
@@ -136,7 +134,7 @@ public class OrderController {
             @NotNull(message = "orderId cannot be null")
             @PathVariable
             Long orderId,@RequestHeader("commerceflow-correlation-id") String correlationId){
-        orderService.makeOrderTransition(orderId, OrderStatus.CANCELLED, );
+        orderService.makeOrderTransition(orderId, OrderStatus.CANCELLED,correlationId);
         return ResponseEntity.status(HttpStatus.OK).body(
                 new ResponseDto(
                         HttpStatus.OK.toString(),

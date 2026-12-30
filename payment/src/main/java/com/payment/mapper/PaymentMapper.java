@@ -4,7 +4,7 @@ package com.payment.mapper;
 import com.payment.dto.CreatePaymentDto;
 import com.payment.dto.PaymentResponseDto;
 import com.payment.entity.Payment;
-import com.payment.entity.enums.payment.PaymentStatus;
+import com.payment.entity.enums.PaymentStatus;
 
 import java.util.UUID;
 
@@ -15,9 +15,8 @@ public class PaymentMapper {
         payment.setOrderId(paymentDto.orderId());
         payment.setCustomerId(paymentDto.customerId());
         payment.setPaymentMethod(paymentDto.paymentMethod());
-        payment.setStatus(PaymentStatus.SUCCESS);
-        String transactionReference = "TXN-" + UUID.randomUUID();
-        payment.setTransactionReference(transactionReference);
+        payment.setStatus(PaymentStatus.PENDING);
+        payment.setTransactionReference(null);
         return payment;
     }
 
@@ -29,6 +28,7 @@ public class PaymentMapper {
                 payment.getPaymentMethod(),
                 payment.getStatus(),
                 payment.getTransactionReference(),
+                payment.getCheckoutUrl(),
                 payment.getCreatedAt(),
                 payment.getUpdatedAt()
         );
